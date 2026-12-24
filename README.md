@@ -1,4 +1,4 @@
-# RUVI
+# Ruvi
 
 **Test web, Android, iOS and desktop apps in plain English or YAML.** RUVI runs
 on your machine, captures the steps behind a bug and saves a regression test
