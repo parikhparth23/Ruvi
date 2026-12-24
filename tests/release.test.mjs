@@ -47,7 +47,6 @@ const requireFromCheckout = createRequire(path.join(checkout, 'package.json'));
 const { runSpec, executeStep } = await load('core/runner.js');
 const { parseSpec, parseStep, loadSpec } = await load('core/spec.js');
 const { PageDriver } = await load('drivers/page.js');
-const { DeviceDriver } = await load('drivers/device.js');
 const { compareVisual } = await load('core/visual.js');
 const { PNG } = requireFromCheckout('pngjs');
 const { actionsToSteps } = await load('core/record.js');
@@ -57,6 +56,18 @@ const { generateTest } = await load('core/generate.js');
 const { initProject } = await load('core/init.js');
 const { toMaestroFlow } = await load('core/maestro.js');
 const appManifest = requireFromCheckout('./package.json');
+
+test('the default install keeps Midscene adapters opt-in', async () => {
+  const { midsceneEngines } = await load('drivers/util.js');
+  const lock = requireFromCheckout('./package-lock.json');
+  for (const name of Object.keys(midsceneEngines)) {
+    assert.ok(appManifest.peerDependencies[name], name);
+    assert.equal(appManifest.peerDependenciesMeta[name].optional, true, name);
+    assert.equal(appManifest.dependencies[name], undefined, name);
+    assert.equal(appManifest.optionalDependencies?.[name], undefined, name);
+  }
+  assert.deepEqual(Object.keys(lock.packages).filter(key => key.includes('node_modules/@midscene/')), []);
+});
 
 const fixture = () => fs.mkdtempSync(path.join(scratch, 'case-'));
 const run = (cwd, ...args) => spawnSync(process.execPath, [cli, 'run', ...args], {
@@ -104,30 +115,6 @@ test('a cached dry run cannot satisfy the next non-dry run', async t => {
   assert.deepEqual({ calls, quantity: result.queries?.quantity },
     { calls: ['act', 'tap', 'query'], quantity: 2 });
 });
-
-for (const platform of ['web', 'android']) {
-  test(platform + ' passes the correct field and value to Midscene input', async t => {
-    try {
-      requireFromCheckout.resolve('@midscene/core/agent');
-    } catch {
-      return t.skip('Optional @midscene/core is not installed');
-    }
-    // Exercise the installed Midscene overload resolver without a model or device.
-    const { Agent } = requireFromCheckout('@midscene/core/agent');
-    const agent = Object.create(Agent.prototype);
-    agent.withUserContext = (_action, options) => options;
-    const actions = [];
-    agent.callActionInActionSpace = async (action, options) => {
-      actions.push([action, options.locate.prompt, options.value]);
-    };
-    const driver = platform === 'web' ? new PageDriver(platform) : new DeviceDriver(platform);
-    driver.getAgent = async () => agent;
-    driver.agent = agent;
-    const step = parseStep({ input: { prompt: 'the coupon field', value: 'SAVE10' } }, 0);
-    await executeStep(driver, step, { useCache: false, data: {}, dirty: false }, platform);
-    assert.deepEqual(actions, [['Input', 'the coupon field', 'SAVE10']]);
-  });
-}
 
 test('a newly added invalid YAML test fails --changed', () => {
   const cwd = fixture();
@@ -207,33 +194,6 @@ test('a copied visual baseline detects a changed image in a different checkout',
   assert.equal(compareVisual(second, 'cart', 0.1, png(255)).status, 'mismatch');
 });
 
-// Use the exact installed SDK constructors and replace only their physical
-// device interfaces. No agent factory, browser, device or model is started.
-for (const [platform, sdk, agentType] of [
-  ['android', '@midscene/android', 'AndroidAgent'],
-  ['ios', '@midscene/ios', 'IOSAgent'],
-  ['desktop', '@midscene/computer', 'ComputerAgent'],
-]) {
-  test(`${platform} report receives the screenshot returned by Midscene`, async () => {
-    const Agent = requireFromCheckout(sdk)[agentType];
-    const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3isAAAAASUVORK5CYII=', 'base64');
-    const device = {
-      actionSpace: () => [],
-      setAppNameMapping() {},
-      screenshotBase64: async () => bytes.toString('base64'),
-    };
-    const driver = new DeviceDriver(platform);
-    driver.agent = new Agent(device, { generateReport: false });
-    try {
-      const captured = await driver.screenshot();
-      assert.ok(Buffer.isBuffer(captured), 'DeviceDriver must return the available screenshot');
-      assert.deepEqual(captured, bytes);
-    } finally {
-      await driver.close();
-    }
-  });
-}
-
 test('A text-only Ollama installation does not pass automatic vision setup', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => {
     if (String(url).endsWith('/api/tags')) return Response.json({ models: [{ name: 'text-only' }] });
@@ -243,23 +203,6 @@ test('A text-only Ollama installation does not pass automatic vision setup', asy
   const status = await aiStatus();
   assert.equal(status.ollama.running, true);
   assert.equal(status.configured, false);
-});
-
-test('When RUVI accepts the documented openai family, Midscene must accept it too', async (t) => {
-  const { ModelConfigManager } = requireFromCheckout('@midscene/shared/env');
-  const env = process.env;
-  process.env = {
-    ...env,
-    MIDSCENE_MODEL_FAMILY: 'openai',
-    MIDSCENE_MODEL_NAME: 'example-vision',
-    MIDSCENE_MODEL_API_KEY: 'test-placeholder',
-    MIDSCENE_MODEL_BASE_URL: 'https://model.example.invalid/v1',
-  };
-  t.after(() => { process.env = env; });
-  const status = await aiStatus();
-  if (!status.configured) return;
-  const model = new ModelConfigManager({ ...process.env, MIDSCENE_MODEL_FAMILY: status.family });
-  assert.doesNotThrow(() => model.throwErrorIfNonVLModel());
 });
 
 test('Recording two clicks on a quantity button preserves both actions', () => {

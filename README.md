@@ -65,9 +65,13 @@ compare screenshots.
 
 ### Try AI exploration with Ollama
 
-Start [Ollama](https://ollama.com/download), then download a vision model.
+Start [Ollama](https://ollama.com/download). In the source checkout, install
+the optional web adapter and download a vision model. The adapter has
+[upstream dependency advisories](docs/install.md#optional-ai-engines), so use
+an isolated test project with synthetic data.
 
 ```bash
+npm install --no-save @midscene/web@1.21.2
 ollama pull qwen3-vl:8b-instruct
 ```
 
@@ -109,6 +113,9 @@ selection, or [configure a compatible cloud vision API](docs/install.md).
   and `maestro.mobile.dev`; RUVI sends no app data there.
 
 ## Choose your platform
+
+For AI steps, [install the adapter for your platform](docs/install.md#optional-ai-engines)
+and configure a vision model. The first web test and Maestro flows work without either.
 
 | Platform | One-time setup | First test | Guide |
 | --- | --- | --- | --- |
@@ -230,7 +237,8 @@ it in reports, history, and run memory. More steps and platform targets:
 
 ### Plain-English tests
 
-For web flows, skip YAML and write one step per line in a `.txt` file:
+With the [web adapter and a vision model](#try-ai-exploration-with-ollama),
+write one step per line in a `.txt` file for web flows.
 
 ```text
 Open https://www.saucedemo.com/

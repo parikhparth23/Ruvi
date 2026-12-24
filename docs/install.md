@@ -45,7 +45,35 @@ If `npm install` fails on macOS with `EPERM`, macOS privacy rules are blocking
 reads in that folder. Move the project to a normal folder, or use
 `bun install` and delete the generated `bun.lock`.
 
-`doctor` prints one line per check:
+### Optional AI engines
+
+The checkout demo, selector-based web and Electron tests, and Maestro flows
+work without Midscene. For AI steps, install the adapter for your platform
+and [choose a vision model](#2-choose-a-model).
+
+**Some upstream dependencies of these adapters still have npm advisories.**
+Use them only in an isolated test workspace with synthetic data.
+
+After `npm ci`, run the matching command from the repository root.
+
+| Platform | Install from source |
+| --- | --- |
+| Web or Electron | `npm install --no-save @midscene/web@1.21.2` |
+| Android | `npm install --no-save @midscene/android@1.21.2` |
+| iOS | `npm install --no-save @midscene/ios@1.21.2` |
+| Native desktop | `npm install --no-save @midscene/computer@1.21.2` |
+
+If you need several adapters, install them together in one command, for example
+`npm install --no-save @midscene/web@1.21.2 @midscene/android@1.21.2`.
+Repeat that command after each `npm ci`, which removes unsaved packages.
+In a separate project that already depends on RUVI, save the adapter alongside
+it with `npm install --save-dev @midscene/web@1.21.2` or the equivalent for
+your platform.
+
+### Check your setup
+
+Run `node dist/cli.js doctor` to see which engines are installed. This example
+shows a Mac with all four adapters installed.
 
 ```
 [ ok ] Node.js (^20.19, ^22.12, or >=24)
@@ -140,8 +168,8 @@ The server listens on `127.0.0.1` only. Open the URL with the access token that
 `ruvi serve` prints; the `/app`, `/app/editor`, and `/app/gallery` pages and
 the API need it.
 
-The web demo needs the demo shop page. Start a local server in another
-terminal:
+For the AI example, set up the [web adapter](#optional-ai-engines) and a model.
+To serve the demo shop over HTTP, start a local server in another terminal.
 
 ```bash
 python3 -m http.server 8799 --bind 127.0.0.1 --directory examples/demo-app

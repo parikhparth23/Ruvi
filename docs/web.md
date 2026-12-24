@@ -12,8 +12,10 @@ npm run build
 node dist/cli.js doctor        # Playwright Chromium: [ ok ]
 ```
 
-You also need a model for AI steps. See [install.md](install.md#2-choose-a-model)
-or [local-models.md](local-models.md).
+For plain-English tests and AI steps, run
+`npm install --no-save @midscene/web@1.21.2` in the source checkout and
+[choose a model](install.md#2-choose-a-model). Selector tests work without
+the [optional web adapter](install.md#optional-ai-engines).
 
 ## 1. Run the demo tests
 

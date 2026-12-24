@@ -14,7 +14,8 @@ were not tested.
   (`npm install`, `npm run build`)
 - A vision model for AI steps: Ollama or an OpenAI-compatible API
   ([install.md](install.md#2-choose-a-model))
-- The AI engine `@midscene/android` (installed by `npm install`)
+- For AI steps, run `npm install --no-save @midscene/android@1.21.2` in the
+  source checkout. Maestro skips this [optional engine](install.md#optional-ai-engines).
 
 ### Where RUVI looks for adb
 

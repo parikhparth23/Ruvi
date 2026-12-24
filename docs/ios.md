@@ -13,7 +13,8 @@ iPhone was not tested.
 - WebDriverAgent running and reachable at `http://127.0.0.1:8100`
 - Node.js `^20.19` or `^22.12` or `>=24`, RUVI installed and built
 - A vision model for AI steps ([install.md](install.md#2-choose-a-model))
-- The AI engine `@midscene/ios` (installed by `npm install`)
+- For AI steps, run `npm install --no-save @midscene/ios@1.21.2` in the
+  source checkout. Maestro skips this [optional engine](install.md#optional-ai-engines).
 
 `node dist/cli.js doctor` shows:
 

@@ -5,6 +5,11 @@ failures into bug reports. You do not write a test first.
 
 ## Run it
 
+For a live run, install the [adapter for your platform](install.md#optional-ai-engines)
+and [configure a vision model](install.md#2-choose-a-model). For the web example,
+run `npm install --no-save @midscene/web@1.21.2` in the source checkout.
+You can skip both steps with `--dry-run`.
+
 Web demo (needs the local demo server, see [web.md](web.md)):
 
 ```bash

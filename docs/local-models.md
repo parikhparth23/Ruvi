@@ -9,6 +9,9 @@ instead.
 
 ## Setup
 
+For AI steps, [install the adapter for your platform](install.md#optional-ai-engines)
+in addition to the model. The web and Electron adapter is `@midscene/web`.
+
 ```bash
 # 1. Install Ollama: https://ollama.com/download (Windows, macOS, Linux)
 # 2. Pull a vision model

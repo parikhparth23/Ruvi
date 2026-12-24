@@ -52,6 +52,10 @@ and `maestro.mobile.dev` links in help text are install references only.
 
 ## Platforms at a glance
 
+AI steps require an [optional adapter](install.md#optional-ai-engines) for
+your platform and a vision model. The checkout demo and Maestro work without
+either.
+
 | Platform | What you need | Example test |
 | --- | --- | --- |
 | `web` | Node.js + Playwright Chromium | `examples/tests/web-demo.yaml`, `web-ai.yaml` |

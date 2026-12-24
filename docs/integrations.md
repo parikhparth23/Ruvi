@@ -132,7 +132,8 @@ or `https`.
 `node dist/cli.js init` writes `.github/workflows/ruvi.yml` and
 `tests/example.yaml`. The workflow installs Chromium, runs tests with
 `--junit ruvi-junit.xml`, and uploads `runs/` as an artifact. For AI steps in
-CI, add secrets `MIDSCENE_MODEL_NAME`, `MIDSCENE_MODEL_API_KEY`,
+CI, [install the platform adapter](install.md#optional-ai-engines) after
+`npm ci` and add secrets `MIDSCENE_MODEL_NAME`, `MIDSCENE_MODEL_API_KEY`,
 `MIDSCENE_MODEL_BASE_URL`, and optionally `MIDSCENE_MODEL_FAMILY`.
 
 Useful CI options: `--junit file` (or `-` to print), `--shard N/M`,

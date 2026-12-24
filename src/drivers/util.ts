@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ensureMidsceneEnv } from '../core/ai.js';
 
 /**
  * Find the adb executable: MIDSCENE_ADB_PATH, ANDROID_HOME / ANDROID_SDK_ROOT,
@@ -63,20 +64,37 @@ export function errorMessage(err: unknown): string {
   return String(err);
 }
 
-/** Import an optional Midscene package and return a clear error if it is missing. */
-export async function loadMidscene<T = Record<string, any>>(specifier: string, installName: string): Promise<T> {
+export const midsceneEngines = {
+  '@midscene/web': '@midscene/web/playwright',
+  '@midscene/android': '@midscene/android',
+  '@midscene/ios': '@midscene/ios',
+  '@midscene/computer': '@midscene/computer',
+} as const;
+
+type EnginePackage = keyof typeof midsceneEngines;
+
+export function engineInstallHint(name: string): string {
+  return `npm install --no-save ${name}@1.21.2`;
+}
+
+export function hasEngine(specifier: string): boolean {
   try {
-    return (await import(specifier)) as T;
+    import.meta.resolve(specifier);
+    return true;
   } catch (err) {
-    const msg = errorMessage(err);
-    if (/Cannot find (module|package)|ERR_MODULE_NOT_FOUND/i.test(msg)) {
-      const first = msg.split('\n')[0].slice(0, 200);
-      throw new Error(
-        `The AI engine "${installName}" is not installed (or a package it needs is missing). Run: npm install ${installName} — ${first}`,
-      );
-    }
+    if ((err as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND') return false;
     throw err;
   }
+}
+
+/** Check for the optional adapter before contacting a model or opening a device. */
+export async function loadMidscene<T = Record<string, any>>(name: EnginePackage): Promise<T> {
+  const specifier = midsceneEngines[name];
+  if (!hasEngine(specifier)) {
+    throw new Error(`The optional AI engine "${name}" is not installed. Run ${engineInstallHint(name)}. See docs/install.md#optional-ai-engines.`);
+  }
+  await ensureMidsceneEnv();
+  return (await import(specifier)) as T;
 }
 
 type AnyAgent = Record<string, any>;

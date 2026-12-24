@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { ensureMidsceneEnv } from '../core/ai.js';
 import type { Platform, TargetConfig } from '../core/types.js';
 import type { Driver, DriverContext } from './base.js';
 import {
@@ -67,10 +66,9 @@ export class DeviceDriver implements Driver {
   async init(target: TargetConfig, specDir: string, ctx: DriverContext): Promise<void> {
     this.specDir = specDir;
     this.ctx = ctx;
-    await ensureMidsceneEnv();
 
     if (this.platform === 'android') {
-      const mod = await loadMidscene<AnyAgent>('@midscene/android', '@midscene/android');
+      const mod = await loadMidscene<AnyAgent>('@midscene/android');
       if (typeof mod.agentFromAdbDevice !== 'function') {
         throw new Error('@midscene/android does not export agentFromAdbDevice.');
       }
@@ -89,7 +87,7 @@ export class DeviceDriver implements Driver {
     }
 
     if (this.platform === 'ios') {
-      const mod = await loadMidscene<AnyAgent>('@midscene/ios', '@midscene/ios');
+      const mod = await loadMidscene<AnyAgent>('@midscene/ios');
       if (typeof mod.agentFromWebDriverAgent !== 'function') {
         throw new Error('@midscene/ios does not export agentFromWebDriverAgent.');
       }
@@ -108,7 +106,7 @@ export class DeviceDriver implements Driver {
     }
 
     // Local desktop (Windows, macOS, Linux)
-    const mod = await loadMidscene<AnyAgent>('@midscene/computer', '@midscene/computer');
+    const mod = await loadMidscene<AnyAgent>('@midscene/computer');
     if (typeof mod.agentForComputer !== 'function') {
       throw new Error('@midscene/computer does not export agentForComputer.');
     }

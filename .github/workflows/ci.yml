@@ -23,6 +23,20 @@ jobs:
       - run: npm run typecheck
       - name: Unit tests
         run: npm test
-      - name: Audit (informational)
-        continue-on-error: true
+      - name: Check default runtime dependencies
         run: npm audit --omit=dev
+
+  adapters:
+    name: Optional AI adapters
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install the optional adapters for SDK compatibility tests
+        run: npm install --no-save @midscene/web@1.21.2 @midscene/android@1.21.2 @midscene/ios@1.21.2 @midscene/computer@1.21.2
+      - run: npm run test:adapters

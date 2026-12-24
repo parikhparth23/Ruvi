@@ -801,8 +801,9 @@ node dist/cli.js demo</pre></div>
       <div class="setup-foot">
         <details id="model">
           <summary>Add a local model for plain-English tests</summary>
-          <p>With Ollama running, download the vision model and save its settings in your project’s <code>.env</code> file.</p>
-          <div class="snip"><button class="copy" type="button">Copy</button><pre>ollama pull qwen3-vl:8b-instruct
+          <p>Start Ollama, install the optional web adapter and save the model settings in <code>.env</code>. The adapter has upstream dependency advisories. Use an isolated test project with synthetic data.</p>
+          <div class="snip"><button class="copy" type="button">Copy</button><pre>npm install --no-save @midscene/web@1.21.2
+ollama pull qwen3-vl:8b-instruct
 node dist/cli.js local --write</pre></div>
         </details>
         <div class="package-info">
@@ -981,7 +982,7 @@ steps:
         <div class="label">Platforms</div>
         <div>
           <h2>Choose your platform.</h2>
-          <p>After the quick start, run these examples from the Ruvi folder. For AI steps, <a href="#model">set up a vision model</a> in that folder.</p>
+          <p>After the quick start, run these examples from the Ruvi folder. AI steps also need a vision model and an optional adapter. Review the <a href="#docs" data-guide="docs/install.md">adapter setup and advisories</a> before installing.</p>
         </div>
       </div>
 
@@ -1001,7 +1002,7 @@ steps:
               <li>Use Chromium from the quick start. This test opens the bundled shop directly and uses selectors, so it needs no server or model.</li>
             </ul>
             <div class="snip"><button class="copy" type="button">Copy</button><pre>node dist/cli.js run examples/tests/web-demo.yaml</pre></div>
-            <p class="after">With a vision model, run <code>node dist/cli.js run examples/tests/web-ai.yaml</code>. <a href="#docs" data-guide="docs/web.md">Web guide</a></p>
+            <p class="after">After <a href="#model">setting up the web adapter and a model</a>, run <code>node dist/cli.js run examples/tests/web-ai.yaml</code>. <a href="#docs" data-guide="docs/web.md">Web guide</a></p>
           </div>
 
           <div class="plat-panel" role="tabpanel" id="panel-android" aria-labelledby="tab-android">
@@ -1010,7 +1011,8 @@ steps:
               <li>Start an Android emulator with <code>adb</code> available, then configure a vision model.</li>
               <li>The test opens Settings, taps Battery and checks the Battery screen.</li>
             </ul>
-            <div class="snip"><button class="copy" type="button">Copy</button><pre>node dist/cli.js run examples/tests/android-demo.yaml</pre></div>
+            <div class="snip"><button class="copy" type="button">Copy</button><pre>npm install --no-save @midscene/android@1.21.2
+node dist/cli.js run examples/tests/android-demo.yaml</pre></div>
             <p class="after"><a href="#docs" data-guide="docs/android.md">Android guide</a> · <a href="#docs" data-guide="docs/maestro.md">Maestro flows</a></p>
           </div>
 
@@ -1020,7 +1022,8 @@ steps:
               <li>On a Mac with Xcode, boot an iOS simulator and keep WebDriverAgent running on port 8100.</li>
               <li>The test uses a vision model to open Settings and check the General screen.</li>
             </ul>
-            <div class="snip"><button class="copy" type="button">Copy</button><pre>node dist/cli.js run examples/tests/ios-demo.yaml</pre></div>
+            <div class="snip"><button class="copy" type="button">Copy</button><pre>npm install --no-save @midscene/ios@1.21.2
+node dist/cli.js run examples/tests/ios-demo.yaml</pre></div>
             <p class="after"><a href="#docs" data-guide="docs/ios.md">iOS and WebDriverAgent setup</a></p>
           </div>
 
@@ -1030,7 +1033,8 @@ steps:
               <li>Configure a vision model and open an app window on your desktop.</li>
               <li>On macOS, allow Screen Recording and Accessibility for your terminal, then restart it.</li>
             </ul>
-            <div class="snip"><button class="copy" type="button">Copy</button><pre>node dist/cli.js run examples/tests/desktop-demo.yaml</pre></div>
+            <div class="snip"><button class="copy" type="button">Copy</button><pre>npm install --no-save @midscene/computer@1.21.2
+node dist/cli.js run examples/tests/desktop-demo.yaml</pre></div>
             <p class="after">The test checks the desktop and reads the names of visible windows. <a href="#docs" data-guide="docs/desktop.md">Desktop guide</a></p>
           </div>
 
@@ -1040,7 +1044,8 @@ steps:
               <li>Set <code>target.executable</code> in the example to the path of your built Electron app.</li>
               <li>The example uses Playwright and a vision model to check the app window.</li>
             </ul>
-            <div class="snip"><button class="copy" type="button">Copy</button><pre>node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
+            <div class="snip"><button class="copy" type="button">Copy</button><pre>npm install --no-save @midscene/web@1.21.2
+node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
             <p class="after"><a href="#docs" data-guide="docs/desktop.md">Electron guide</a></p>
           </div>
         </div>

@@ -25,7 +25,16 @@ Use Node `^20.19`, `^22.12`, or `>=24` (the Midscene packages need it).
 
 ## Tests
 
-- `npm test` runs `node --test tests`.
+- `npm test` runs the core suite without the optional AI adapters.
+- To test Midscene compatibility, use a separate checkout and follow the
+  [adapter notes](docs/install.md#optional-ai-engines). CI runs these tests
+  separately without a model or physical devices.
+
+  ```bash
+  npm install --no-save @midscene/web@1.21.2 @midscene/android@1.21.2 @midscene/ios@1.21.2 @midscene/computer@1.21.2
+  npm run test:adapters
+  ```
+
 - Add a test when you change the YAML parser, the runner, secret handling,
   cache/heal/visual behavior, or the server auth checks.
 - Run the example tests when you change a driver:

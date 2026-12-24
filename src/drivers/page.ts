@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { chatJson, ensureMidsceneEnv, recordAiCall, resolveAiConfig } from '../core/ai.js';
+import { chatJson, recordAiCall, resolveAiConfig } from '../core/ai.js';
 import { auditAccessibility, type A11yIssue } from '../core/a11y.js';
 import { knowledgeSection } from '../core/knowledge.js';
 import { memorySection } from '../core/memory.js';
@@ -105,8 +105,7 @@ export class PageDriver implements Driver {
 
   private async getAgent(signal: AbortSignal): Promise<Record<string, any>> {
     if (!this.agent) {
-      await ensureMidsceneEnv();
-      const mod = await loadMidscene<Record<string, any>>('@midscene/web/playwright', '@midscene/web');
+      const mod = await loadMidscene<Record<string, any>>('@midscene/web');
       signal.throwIfAborted();
       const Ctor = mod.PlaywrightAgent ?? mod.default?.PlaywrightAgent ?? mod.default;
       if (typeof Ctor !== 'function') {

@@ -15,7 +15,8 @@ Screen Recording permission is granted (see the tested status below).
 ### What you need
 
 - A desktop session with a screen (not a headless server)
-- The AI engine `@midscene/computer` (installed by `npm install`)
+- Install the [desktop engine](install.md#optional-ai-engines) in the source
+  checkout with `npm install --no-save @midscene/computer@1.21.2`.
 - A vision model for AI steps ([install.md](install.md#2-choose-a-model))
 - On macOS: two privacy permissions (below)
 
@@ -133,7 +134,9 @@ Steps: desktop has **AI steps only**: `act`, `tap`, `input`, `assert`,
 ## Electron apps
 
 Electron apps use Playwright under the hood, so they get deterministic steps,
-AI steps, `visual`, and `--video` just like web tests.
+AI steps, `visual`, and `--video` just like web tests. For the AI steps below,
+install the [web adapter](install.md#optional-ai-engines) with
+`npm install --no-save @midscene/web@1.21.2` in the source checkout.
 
 ```yaml
 name: Electron demo - plain-English smoke test

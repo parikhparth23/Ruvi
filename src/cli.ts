@@ -10,7 +10,7 @@ import { aiStatus, errorText, familyForModel, fetchOllamaModels, ollamaBase } fr
 import { clusterRuns, formatClusters, loadRunResult } from './core/cluster.js';
 import { runDemo } from './core/demo.js';
 import { diagnoseSavedRun, formatDiagnosis } from './core/diagnose.js';
-import { findAdbPath } from './drivers/util.js';
+import { engineInstallHint, findAdbPath, hasEngine, midsceneEngines } from './drivers/util.js';
 import { buildBugExports, createGithubIssues, createLinearIssues, githubIssuePayload, linearConfig, linearIssueVariables, writeBugExports } from './core/bug-export.js';
 import { buildPrComment, postPrComment, postSlack, slackRunText } from './core/ci.js';
 import { loadDotEnv, upsertEnvFile } from './core/env.js';
@@ -128,38 +128,30 @@ async function doctor(): Promise<void> {
     );
   }
 
-  const require = createRequire(import.meta.url);
-  const hasPkg = (name: string) => {
+  for (const [name, entry] of Object.entries(midsceneEngines)) {
+    const label = `AI engine ${name}`;
     try {
-      require.resolve(name);
-      return true;
-    } catch {
-      return false;
+      if (!hasEngine(entry)) {
+        report(label, undefined, `optional, install with ${engineInstallHint(name)}`);
+        continue;
+      }
+      // Check the actual Playwright entry and its peers. Avoid initializing native device SDKs.
+      if (name === '@midscene/web') await import(entry);
+      report(label, true, '');
+    } catch (err) {
+      report(label, false, String(err).split('\n')[0]);
     }
-  };
-
-  // Load the entry RUVI really uses: @midscene/web also needs its peer @playwright/test.
-  let webEngineOk = false;
-  try {
-    await import('@midscene/web/playwright');
-    webEngineOk = true;
-  } catch {
-    webEngineOk = false;
   }
-  report('AI engine @midscene/web', webEngineOk, 'run: npm install @midscene/web @playwright/test');
-  report('AI engine @midscene/android', hasPkg('@midscene/android'), 'run: npm install @midscene/android');
-  report('AI engine @midscene/ios', hasPkg('@midscene/ios'), 'run: npm install @midscene/ios');
-  report('AI engine @midscene/computer', hasPkg('@midscene/computer'), 'run: npm install @midscene/computer');
 
   const adbPath = findAdbPath();
   report(
     'adb (Android devices and emulators)',
-    !!adbPath,
+    adbPath ? true : undefined,
     'install Android SDK platform-tools (set ANDROID_HOME or add adb to PATH)',
   );
   if (adbPath) console.log(`       adb: ${adbPath}`);
   if (process.platform === 'darwin') {
-    report('xcrun (iOS simulators via WebDriverAgent)', hasCommand('xcrun', ['--version']), 'install Xcode and its command line tools');
+    report('xcrun (iOS simulators via WebDriverAgent)', hasCommand('xcrun', ['--version']) ? true : undefined, 'install Xcode and its command line tools');
   } else {
     report('iOS simulators (macOS only)', undefined, 'iOS tests need a Mac with Xcode and a running WebDriverAgent');
   }
@@ -202,7 +194,7 @@ async function doctor(): Promise<void> {
 
   console.log('');
   if (problems === 0) {
-    console.log('Core checks passed. "run" needs Chromium; AI steps need a model (local Ollama or an API key).');
+    console.log('Core checks passed. AI steps need the platform adapter and a vision model.');
     console.log('Video recording uses the ffmpeg that ships with Playwright. "explore", "generate", and "heal" need a vision model.');
   } else {
     console.log(`${problems} check(s) failed. Fix them, then run "ruvi doctor" again.`);

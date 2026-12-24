@@ -5,7 +5,7 @@
 | Problem | Fix |
 | --- | --- |
 | `npm install` fails on macOS with `EPERM` | macOS privacy rules block that folder. Move the project, or run `bun install` (then delete `bun.lock`) |
-| `AI engine is not installed` | Run `npm install` (it includes `@playwright/test`, which `@midscene/web` needs) and rebuild |
+| Missing AI engine | [Install the platform adapter](install.md#optional-ai-engines). For web, run `npm install --no-save @midscene/web@1.21.2` in the source checkout after each `npm ci`. |
 | Browser missing (`Executable doesn't exist`) | `npx playwright install chromium` |
 | `doctor` shows `[ -- ] Tests folder` | Create a `tests/` folder and add a test (`ruvi init` writes a starter test) |
 | `doctor` shows `[ -- ]` for email/SMS | Optional. Start `ruvi inbox` or set a provider in `.env` |
