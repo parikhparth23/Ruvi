@@ -42,15 +42,22 @@ Look for **FIX VERIFIED**. The regression test is in
 `.ruvi/demo/regression-checkout-total.yaml`. Use `demo --no-open` in CI or
 `demo --json` for machine-readable output.
 
-## What you can do with RUVI
+## Test your own app
 
-| Goal | How to do it |
-| --- | --- |
-| Test a user journey | [Record a browser session](docs/web.md), describe a web flow in a text file, or write exact checks in YAML. |
-| Find a bug with AI | Give [`ruvi explore`](docs/explore.md) a goal. Review the steps, screenshots and findings before turning a bug into a regression test. |
-| Check a fix with a coding agent | Connect your agent to [RUVI over MCP](docs/integrations.md) to reproduce a failure, save a test and verify the change. |
-| Compare layouts | Run the same web test at phone, tablet and desktop sizes. [Review screenshot changes](docs/dashboard.md) before approving a baseline. |
-| Run checks in CI | Select tests affected by a Git diff, split a suite across workers and collect JUnit reports or [export Playwright tests](docs/features.md). |
+- **[Record a browser session](docs/web.md#make-tests-for-you).** Walk through
+  checkout once, then add an `expectText` step to the saved YAML to check the
+  order total.
+- **[Explore edge cases with AI](docs/explore.md).** Give `ruvi explore` a goal
+  like “Apply the same coupon twice and check that the discount only applies once.”
+- **[Compare layouts](docs/features.md#responsive-viewports).** Run the same test
+  at phone, tablet and desktop widths. Review the screenshots side by side
+  in the dashboard.
+- **[Verify a fix with your coding agent](docs/features.md#mcp-tools-for-coding-agents).**
+  Connect the agent to RUVI over MCP to reproduce a bug, save a regression test
+  and rerun it after the fix.
+- **[Run checks in CI](docs/integrations.md#ci).** Use `--changed` to select tests
+  affected by a Git diff and `--junit` to save results. You can also
+  [export supported tests to Playwright](docs/features.md#playwright-export).
 
 Run `node dist/cli.js serve` to open the [dashboard](docs/dashboard.md).
 Use the local URL printed in the terminal to inspect runs, edit tests and
