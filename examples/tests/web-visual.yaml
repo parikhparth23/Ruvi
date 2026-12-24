@@ -1,0 +1,7 @@
+name: Web demo - visual check of the shop home
+platform: web
+target:
+  url: ../demo-app/index.html
+steps:
+  - expectVisible: "#search"
+  - visual: home          # first run saves a baseline; later runs compare pixels

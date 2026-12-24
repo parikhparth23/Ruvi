@@ -1,0 +1,10 @@
+name: Electron demo - plain-English smoke test
+platform: electron
+target:
+  # Point executable at a built Electron app (folder with package.json, or a binary).
+  executable: "./path/to/your-electron-app"
+  args: []
+steps:
+  - expectVisible: "body"
+  - act: "Open the main menu if one exists."
+  - assert: "The app is showing a usable window."

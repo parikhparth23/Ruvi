@@ -1,0 +1,48 @@
+name: Full checkout - sign up, verify email code, coupon, payment
+platform: web
+target:
+  url: ../demo-app/checkout.html
+steps:
+  - fill: { selector: "#signup-name", value: "Ada Lovelace" }
+  - fill: { selector: "#signup-email", value: "ada@example.com" }
+  - fill: { selector: "#signup-password", value: "Shop2026pass" }
+  - click: "#signup-submit"
+  - expectText: "Verify your email"
+  - click: "#open-inbox"
+  - query:
+      prompt: "Read the 6-digit verification code shown in the demo inbox email. Reply with only the 6 digits."
+      name: code
+  - click: "#inbox-close"
+  - fill: { selector: "#otp", value: "000000" }
+  - click: "#verify-submit"
+  - expectText: "That code does not match"
+  - fill: { selector: "#otp", value: "{{code}}" }
+  - click: "#verify-submit"
+  - expectText: "Signed in as Ada Lovelace"
+  - fill: { selector: "#shop-search", value: "monitor" }
+  - click: "[data-add='monitor']"
+  - click: "[data-add='monitor']"
+  - expectText: "Cart: 2"
+  - assert: "The cart shows two monitors and a subtotal of $398.00."
+  - fill: { selector: "#coupon", value: "SAVE10" }
+  - click: "#apply-coupon"
+  - expectText: "-$39.80"
+  - expectText: "$358.20"
+  - click: "#to-checkout"
+  - fill: { selector: "#ship-address", value: "12 Market Street" }
+  - fill: { selector: "#ship-city", value: "San Francisco" }
+  - fill: { selector: "#ship-zip", value: "9410" }
+  - select: { selector: "#ship-country", value: "US" }
+  - click: "#ship-continue"
+  - expectText: "ZIP code must be 5 digits"
+  - fill: { selector: "#ship-zip", value: "94105" }
+  - click: "#ship-continue"
+  - expectVisible: "#card-number"
+  - fill: { selector: "#card-name", value: "Ada Lovelace" }
+  - fill: { selector: "#card-number", value: "4242 4242 4242 4242" }
+  - fill: { selector: "#card-exp", value: "12/29" }
+  - fill: { selector: "#card-cvc", value: "123" }
+  - click: "#pay-btn"
+  - expectText: "Order confirmed"
+  - download: "#download-invoice"
+  - assert: "The page shows the order is confirmed and the payment was accepted."

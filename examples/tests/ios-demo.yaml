@@ -1,0 +1,10 @@
+name: iOS demo - plain-English smoke test
+platform: ios
+target:
+  wdaPort: 8100                     # WebDriverAgent must be running (macOS + Xcode)
+  bundleId: "com.apple.Preferences" # launch this app before the steps
+  # url: "https://example.com"      # optional: open this URL
+steps:
+  - assert: "The Settings screen is visible (it lists items such as General, Accessibility, Appearance, or Camera)."
+  - act: "Tap the General setting."
+  - assert: "A General settings screen is visible (for example About, Software Update, or AirDrop)."

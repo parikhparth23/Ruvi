@@ -1,0 +1,82 @@
+{
+  "name": "ruvi-vscode",
+  "displayName": "RUVI",
+  "description": "Run RUVI YAML tests from VS Code and see failed steps in the editor.",
+  "version": "0.1.0",
+  "publisher": "ruvi",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Testing"
+  ],
+  "activationEvents": [
+    "onLanguage:yaml",
+    "onCommand:ruvi.runTest",
+    "onCommand:ruvi.runTestHeal",
+    "onCommand:ruvi.dryRunTest",
+    "onCommand:ruvi.runChanged",
+    "onCommand:ruvi.openReport"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "RUVI",
+      "properties": {
+        "ruvi.cliPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Path to RUVI's dist/cli.js (or the ruvi command on PATH). User setting only: workspace settings are ignored. Empty: use ./dist/cli.js in the workspace, then the ruvi command on PATH."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "ruvi.runTest",
+        "title": "RUVI: Run Current Test"
+      },
+      {
+        "command": "ruvi.runTestHeal",
+        "title": "RUVI: Run Current Test with Heal"
+      },
+      {
+        "command": "ruvi.dryRunTest",
+        "title": "RUVI: Dry Run Current Test"
+      },
+      {
+        "command": "ruvi.runChanged",
+        "title": "RUVI: Run Tests Affected by Git Change"
+      },
+      {
+        "command": "ruvi.openReport",
+        "title": "RUVI: Open Last Report"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "ruvi.runTest",
+          "when": "resourceExtname == .yaml || resourceExtname == .yml",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "ruvi.runTest",
+          "when": "resourceExtname == .yaml || resourceExtname == .yml",
+          "group": "ruvi"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "ruvi.runTest",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "editorLangId == yaml"
+      }
+    ]
+  }
+}

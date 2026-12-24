@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="64" height="64" role="img" aria-label="RUVI">
+  <ellipse cx="16.8" cy="20.6" rx="10.2" ry="6.6" fill="#ac3a22"/>
+  <path d="M24.4 15.6 28.2 12.2l-1.2 5.6Z" fill="#ac3a22"/>
+  <circle cx="11.6" cy="12.6" r="5.6" fill="#ac3a22"/>
+  <path d="M6.9 11.7 2.2 13.4l4.8 1.2Z" fill="#1c1b18"/>
+  <circle cx="10.2" cy="11.4" r="1.15" fill="#f5f1e8"/>
+</svg>

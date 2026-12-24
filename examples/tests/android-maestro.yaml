@@ -1,0 +1,11 @@
+name: Android demo - Maestro flow
+platform: android
+engine: maestro          # runs with the Maestro CLI (maestro test <flow>)
+target:
+  appId: com.android.settings
+  # deviceId: "emulator-5554"   # optional: pick a device when more than one is connected
+steps:
+  - launch: com.android.settings
+  - wait: 500
+  - tap: "Network & internet"
+  - assert: "Airplane mode"

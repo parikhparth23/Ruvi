@@ -1,0 +1,10 @@
+name: Android demo - plain-English smoke test
+platform: android
+target:
+  # deviceId: "emulator-5554"   # optional: set your device id (see `adb devices`); default uses the first connected device
+  appId: "com.android.settings" # launch this app before the steps
+  # url: "https://example.com"  # optional: open this URL before the steps
+steps:
+  - assert: "The Settings screen is visible (it lists items such as Network & internet, Connected devices, Apps, or Battery)."
+  - act: "Tap the Battery setting."
+  - assert: "A battery screen is visible (for example a battery percentage or Battery usage details)."

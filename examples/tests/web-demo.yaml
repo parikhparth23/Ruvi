@@ -1,0 +1,13 @@
+name: Web demo - search, add to cart, checkout
+platform: web
+target:
+  # Relative paths are resolved from this file. Use https://... for a real site.
+  url: ../demo-app/index.html
+steps:
+  - fill: { selector: "#search", value: "head" }
+  - expectVisible: "text=Headphones"
+  - expectHidden: "text=Keyboard"
+  - click: "[data-add='headphones']"
+  - expectText: "Cart: 1"
+  - click: "#checkout"
+  - expectText: "Thanks for your order! Total: $59"

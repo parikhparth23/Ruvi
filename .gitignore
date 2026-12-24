@@ -1,0 +1,15 @@
+node_modules/
+dist/
+runs/
+explores/
+.ruvi/
+.env
+*.log
+midscene_run/
+.DS_Store
+
+*.vsix
+coverage/
+
+.venv/
+__pycache__/

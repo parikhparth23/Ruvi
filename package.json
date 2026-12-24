@@ -1,0 +1,61 @@
+{
+  "name": "ruviqa",
+  "version": "0.8.0",
+  "description": "AI QA agent for web, mobile, and desktop apps.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "ruvi": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "site/favicon.ico",
+    "docs",
+    "examples",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/parikhparth23/Ruvi.git"
+  },
+  "bugs": {
+    "url": "https://github.com/parikhparth23/Ruvi/issues"
+  },
+  "homepage": "https://github.com/parikhparth23/Ruvi#readme",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "node node_modules/typescript/bin/tsc -p tsconfig.json",
+    "prepare": "node node_modules/typescript/bin/tsc -p tsconfig.json",
+    "test": "node --test tests/*.test.mjs",
+    "ruvi": "node dist/cli.js",
+    "serve": "node dist/cli.js serve",
+    "demo:web": "node dist/cli.js run examples/tests/web-demo.yaml"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "@midscene/web": "1.21.0",
+    "@playwright/test": "^1.66.1",
+    "imapflow": "^2.15.1",
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.56.0",
+    "pngjs": "^7.0.0",
+    "yaml": "^2.8.0"
+  },
+  "optionalDependencies": {
+    "@midscene/android": "1.21.0",
+    "@midscene/computer": "1.21.0",
+    "@midscene/ios": "1.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pixelmatch": "^5.2.6",
+    "@types/pngjs": "^6.0.5",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

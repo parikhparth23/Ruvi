@@ -1,0 +1,13 @@
+name: Desktop demo - plain-English smoke test
+platform: desktop
+# Native desktop apps (Windows, macOS, Linux). All steps use the AI model.
+# On macOS, grant Screen Recording and Accessibility to the app that runs this
+# command (Terminal, iTerm, VS Code...) and reopen it once.
+# Full guide: docs/desktop.md
+target:
+  # appPath: "/Applications/Notes.app"   # macOS app bundle, or a full path to an executable
+  # args: []
+  # displayId: 1                        # optional: pick a screen when you have more than one
+steps:
+  - assert: "A desktop is visible with at least one app window or the desktop itself shown."
+  - query: { prompt: "List the names of the visible apps or window titles, or say 'desktop only'.", name: screen }

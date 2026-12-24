@@ -1,0 +1,9 @@
+# Plain-English test on the public Swag Labs (SauceDemo) shop, made for test automation.
+Open https://www.saucedemo.com/
+Login with username standard_user and password secret_sauce.
+Add the Sauce Labs Backpack to the cart.
+Check that the shopping cart badge shows 1.
+Open the cart and click Checkout.
+Enter First Name Ada, Last Name Lovelace, and Zip/Postal Code 94105, then click Continue.
+Click Finish.
+Check that the page shows "Thank you for your order!".

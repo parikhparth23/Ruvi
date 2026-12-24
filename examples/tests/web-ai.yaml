@@ -1,0 +1,12 @@
+name: Web demo - plain-English flow (needs an AI key)
+platform: web
+target:
+  url: ../demo-app/index.html
+steps:
+  - act: "Search for 'monitor', then add the monitor to the cart."
+  - assert: "The cart shows exactly 1 item."
+  - act: "Click Checkout and wait for the order confirmation."
+  - assert: "The page shows an order confirmation with a total of $199."
+  - query:
+      prompt: "Read the order confirmation text."
+      name: confirmation
