@@ -5,9 +5,8 @@ YAML files. AI steps run on a model you choose: a free local Ollama model or
 any OpenAI-compatible API.
 
 New here? Read [install.md](install.md), then open the guide for your platform.
-To see RUVI work in under a minute with no model: `npx ruviqa demo` (or
-`node dist/cli.js demo --no-open` in a clone). More workflows in
-[features.md](features.md).
+After setup, run `node dist/cli.js demo` in the repository root to try a checkout
+without a model. See [features.md](features.md) for more workflows.
 
 | Guide | What it covers |
 | --- | --- |
@@ -24,27 +23,16 @@ To see RUVI work in under a minute with no model: `npx ruviqa demo` (or
 | [dashboard.md](dashboard.md) | Dashboard, browser editor, screenshot gallery, VS Code extension |
 | [troubleshooting.md](troubleshooting.md) | Common errors and fixes, honest limits |
 
-## The 30-second version
+## Run the examples from source
 
 ```bash
-# 1. Install and check
-npm install
+git clone https://github.com/parikhparth23/Ruvi.git
+cd Ruvi
+npm ci
 npx playwright install chromium
-npm run build
-node dist/cli.js doctor
-
-# 2. Local AI (free, no API key)
-ollama pull qwen3-vl:8b-instruct
-node dist/cli.js local --write
-
-# 2.5 Try the bundled demo (no model)
 node dist/cli.js demo --no-open
-
-# 3. Run a test
 node dist/cli.js run examples/tests/web-demo.yaml
-
-# 4. Open the dashboard
-node dist/cli.js serve        # prints the URL with an access token
+node dist/cli.js serve
 ```
 
 The server listens on `127.0.0.1` only. Open the URL that `ruvi serve` prints;

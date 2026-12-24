@@ -20,25 +20,20 @@ Each platform has extra needs:
 
 ## 1. Install
 
-For a project using the published package, run these commands from your
-project directory. The starter workflow and example are created by `ruvi init`.
+Clone the project and run the bundled checkout. The `prepare` script builds
+the CLI during `npm ci`.
 
 ```bash
-npm install -g ruviqa
-npx --yes -p ruviqa playwright install chromium
-ruvi init
-ruvi run tests --dry-run
-ruvi doctor
-```
-
-To work on RUVI itself, run the following commands from the repository root.
-
-```bash
+git clone https://github.com/parikhparth23/Ruvi.git
+cd Ruvi
 npm ci
 npx playwright install chromium
-npm run build
-node dist/cli.js doctor
+node dist/cli.js demo
 ```
+
+Use `node dist/cli.js` in place of `ruvi` in the examples. Run `npm run build`
+after editing the TypeScript source. The optional `node dist/cli.js doctor`
+command checks all platforms and may report missing mobile tools on a web-only setup.
 
 On Linux CI or in a container, Playwright needs system libraries and fonts:
 

@@ -1,77 +1,85 @@
 # RUVI
 
-Open, local-first AI QA for **web, Android, iOS, and desktop** apps. Write
-tests in YAML or plain-English `.txt` files, let an AI agent explore the app and
-report bugs, generate tests, repair broken selectors, and run everything on
-your own machine with **free local Ollama models** or any OpenAI-compatible
-vision API.
+**Test web, Android, iOS and desktop apps in plain English or YAML.** RUVI runs
+on your machine, captures the steps behind a bug and saves a regression test
+you can rerun after a fix.
 
-RUVI is also the QA agent for AI coding agents: explore a flow, find a bug,
-save a regression test, fix the app, and verify the fix over MCP or the CLI.
-Check totals, API responses, accessibility and performance in the same test.
+[Try the browser demo](https://parikhparth23.github.io/Ruvi/#try-demo) · [Installation](docs/install.md) · [Platform guides](#choose-your-platform) · [Discord](https://discord.gg/dG7m3GevBP)
 
-RUVI is MIT-licensed. There is no account, no hosted service, and no seat
-price. Version 0.8.0.
+## From a failing checkout to a verified fix
 
-## Install the CLI
+The demo shop applies `SAVE10` twice. A 10% discount on a $148 cart should
+leave **$133.20** to pay. RUVI catches the incorrect total of **$118.40**.
 
-Use Node.js `^20.19`, `^22.12` or `>=24`. From your project directory, install
-the CLI and try the bundled demo. It needs no API key and no Ollama model.
+![RUVI checkout report showing the expected and actual totals after a double discount](site/media/report.png)
 
-```bash
-npm install -g ruviqa
-npx --yes -p ruviqa playwright install chromium      # one time
-npx ruviqa demo                                    # bundled shop demo
-ruvi init
-ruvi run tests --dry-run
-ruvi doctor
-```
+1. **Catch the bug.** RUVI runs the checkout in Chromium and shows which assertion failed.
+2. **Reproduce it.** Inspect the Playwright trace and rerun the saved YAML test.
+3. **Verify the fix.** Correct the shop and run the original test again. RUVI checks that the same assertion now passes.
 
-The npm package is `ruviqa` and the command is `ruvi`. The `ruvi` package on
-npm is a different project. Run `ruvi run tests` to execute the tests in Chromium.
-`ruvi demo` runs a passing checkout (total $133.20) and a buggy checkout
-(double discount, total $118.40), then writes a diagnosis, a trace, a report
-and a YAML regression test in `.ruvi/demo/`. Use `--no-open` in CI and `--json`
-for machine-readable output.
+## Try it locally
 
-## Run the demo from source
-
-In a clone of this repository, run the following commands from the root.
-The demo uses the included shop and needs no model.
+You'll need Git, npm and Node.js `^20.19`, `^22.12` or `>=24`. The bundled shop
+runs locally without an AI model or an API key.
 
 ```bash
+git clone https://github.com/parikhparth23/Ruvi.git
+cd Ruvi
 npm ci
-npx playwright install chromium   # for web and Electron tests
-npm run build
-
-node dist/cli.js doctor
-node dist/cli.js demo --no-open    # bundled demo: one pass and one real bug
-node dist/cli.js run examples/tests/web-demo.yaml
-node dist/cli.js serve            # prints the dashboard URL with an access token
+npx playwright install chromium
+node dist/cli.js demo
 ```
 
-Requirements: Node.js `^20.19` or `^22.12` or `>=24`, and git for the
-changed-file commands.
-
-### Free local AI with Ollama
+The demo opens an HTML report. Its second checkout fails on purpose. To fix
+it, open `.ruvi/demo/shop-demo.html`, change `var bugMode = true;` to
+`var bugMode = false;` and save the file. Then run this in the same folder.
 
 ```bash
-# 1. Install Ollama from https://ollama.com/download
-ollama pull qwen3-vl:8b-instruct  # vision model for UI grounding (about 5 GB)
-OLLAMA_CONTEXT_LENGTH=16384 ollama serve   # default context (4096) is too small for AI steps
-node dist/cli.js local --write    # saves MIDSCENE_MODEL_* settings to .env
-node dist/cli.js doctor           # should show the local model
-node dist/cli.js explore http://127.0.0.1:8799/index.html --brief "Sign up and place an order"
+node dist/cli.js verify --last-failure
 ```
 
-Use the `-instruct` tag: plain `qwen3-vl` tags are thinking models, which are
-slower. If Ollama runs and a vision model is installed, RUVI finds it
-automatically even without `.env`. More models and hardware notes:
-[docs/local-models.md](docs/local-models.md).
+Look for **FIX VERIFIED**. The regression test is in
+`.ruvi/demo/regression-checkout-total.yaml`. Use `demo --no-open` in CI or
+`demo --json` for machine-readable output.
 
-Any OpenAI-compatible cloud model also works. Set `MIDSCENE_MODEL_NAME`,
-`MIDSCENE_MODEL_API_KEY`, `MIDSCENE_MODEL_BASE_URL`, and
-`MIDSCENE_MODEL_FAMILY` in `.env` (see `.env.example`).
+## What you can do with RUVI
+
+| Goal | How to do it |
+| --- | --- |
+| Test a user journey | [Record a browser session](docs/web.md), describe a web flow in a text file, or write exact checks in YAML. |
+| Find a bug with AI | Give [`ruvi explore`](docs/explore.md) a goal. Review the steps, screenshots and findings before turning a bug into a regression test. |
+| Check a fix with a coding agent | Connect your agent to [RUVI over MCP](docs/integrations.md) to reproduce a failure, save a test and verify the change. |
+| Compare layouts | Run the same web test at phone, tablet and desktop sizes. [Review screenshot changes](docs/dashboard.md) before approving a baseline. |
+| Run checks in CI | Select tests affected by a Git diff, split a suite across workers and collect JUnit reports or [export Playwright tests](docs/features.md). |
+
+Run `node dist/cli.js serve` to open the [dashboard](docs/dashboard.md).
+Use the local URL printed in the terminal to inspect runs, edit tests and
+compare screenshots.
+
+### Try AI exploration with Ollama
+
+Start [Ollama](https://ollama.com/download), then download a vision model.
+
+```bash
+ollama pull qwen3-vl:8b-instruct
+```
+
+From the repository root, serve the example shop with Python 3 in a separate
+terminal. Leave it running while RUVI explores.
+
+```bash
+python3 -m http.server 8799 --bind 127.0.0.1 --directory examples/demo-app
+```
+
+Back in the original terminal, save the local model settings and try a checkout.
+
+```bash
+node dist/cli.js local --write
+node dist/cli.js explore http://127.0.0.1:8799/index.html --brief "Search for headphones, add them to the cart, check out and verify the total is 59 dollars."
+```
+
+See the [local model guide](docs/local-models.md) for context size and model
+selection, or [configure a compatible cloud vision API](docs/install.md).
 
 ## Data flow
 
@@ -93,68 +101,12 @@ Any OpenAI-compatible cloud model also works. Set `MIDSCENE_MODEL_NAME`,
   webhook URL. The Ollama and Maestro links in help text point to `ollama.com`
   and `maestro.mobile.dev`; RUVI sends no app data there.
 
-## What works today
-
-Tested on macOS. Android and iOS were tested on emulators and simulators, not
-on real phones. Windows and Linux were **not tested**. See
-[Honest limits](#honest-limits).
-
-| Area | Status |
-| --- | --- |
-| YAML tests with deterministic steps (web, Electron) | Works (Playwright) |
-| Plain-English `.txt` tests (web) | One step per line; uses AI `act` and `assert` steps |
-| Plain-English AI steps: `act`, `tap`, `input`, `assert`, `query` | Wired to Midscene on web, Electron, Android, iOS, desktop |
-| AI step cache | Not used: every run calls the model and runs each action for real |
-| Failure screenshots, HTML report, Markdown report, JUnit XML | Works |
-| Video recording (`--video`, WebM) for web and Electron | Works |
-| Dashboard, browser editor, gallery | Works; checked in Chromium |
-| `ruvi explore`: AI bug bash with bug report and evidence | Works; checked with real local models (8b planned a correct case with 0 false bugs in one run; 4b once planned a bad case) |
-| `ruvi generate`: YAML test from a URL and a brief | Works; checked with real local models (6 s; generated test passed) |
-| Auto-heal (`--heal`): AI suggests a new selector and retries | Works for `click`, `fill`, `select`, `upload`; checked with a real local model (18 s) |
-| Parallel runs, retries, sharding | Works (`--parallel`, `--retries`, `--shard`) |
-| MCP server for AI coding agents (`ruvi mcp`) | Works (9 tools, including `ruvi_verify`, `ruvi_reproduce`, `ruvi_regression_create`, `ruvi_diagnose`) |
-| One-command demo (`ruvi demo`) | Works in Chromium; no model needed; passes checkout, finds the double-discount bug ($118.40 vs $133.20) |
-| AI failure diagnosis (`--diagnose`, `ruvi diagnose`) | Local rule-based diagnosis always on; AI diagnosis checked with a mock model server |
-| Regression workflow (`ruvi reproduce`, `ruvi regression create`, `ruvi verify --last-failure`) | Works; rejects changed tests, dry runs and unavailable apps as false fix proofs; never overwrites manual tests |
-| Git diff verification (`ruvi verify --before A --after B`) | Works; runs tests affected by the diff between two refs |
-| Playwright trace (`--trace`, `ruvi trace`) | Works; trace file written and path command tested (trace viewer window not opened here) |
-| Cross-browser testing (`browser:`, `--browser chromium,firefox,webkit`) | Chromium tested; Firefox and WebKit adapters are wired but their browsers were not installed during this check |
-| API testing (`request` step) | Works; GET/POST, headers, JSON, status/body/JSON checks, saved values, relative URLs |
-| Data-driven cases, tags, hooks (`cases`, `tags`, `before`/`after`) | Works; cases expand into separate runs, hooks always clean up |
-| Responsive viewports (`--viewport`, `--viewports desktop,tablet,phone`) | Works; each viewport is a separate run with its own report |
-| Network mocking (`mock`, `unmock`) | Works for web and Electron browser requests |
-| Accessibility audit (`a11y` step) | Works; built-in rules for lang, title, alt, labels, names, iframe titles, duplicate ids, tabindex |
-| Performance checks (`performance` step) | Works; load/DOMContentLoaded timing, requests and transfer size limits |
-| Environment profiles (`--profile`, `RUVI_PROFILE`) | Works; target, env, vars, browser and timeout per profile |
-| Watch mode (`ruvi watch`) | Works; initial run, rerun on edit (including edits made during a run) and Ctrl+C stop tested |
-| AI usage tracking | Works; calls, duration, tokens and estimated cost when the provider returns usage |
-| Failure clustering (`ruvi cluster`) | Works; groups all unresolved failures (including repeated runs and cases) by shared normalized cause/error |
-| Playwright export (`ruvi export-playwright`) | Generated browser-specific and visual tests run in Chromium; AI steps are rejected with a clear error; never overwrites manual files |
-| Baseline approval UI | Works; approval is bound to the reviewed screenshot hash and rejects stale or changed candidates |
-| Local Ollama models: auto-detect, `ruvi local`, model family mapping | Works; checked with Ollama 0.40.25 and `qwen3-vl` 8b/4b on a Mac |
-| `ruvi init`: starter test + GitHub Actions workflow | Works; workflow not run on real GitHub Actions |
-| Visual diff (`visual` step on web and Electron) | Works; `--require-baselines` fails instead of saving new baselines |
-| Flow recording (`ruvi record`) | Works (web; tested with an attached Chromium) |
-| Git-diff test selection (`ruvi affected`, `run --changed`) | Works; `--ai` picks tests by reading the diff |
-| Maestro engine (`engine: maestro`) | Works; an Android emulator flow passed 4/4 in 36 s (iOS not tested) |
-| Modules (`use` step), `{{variables}}`, secret redaction | Works; `secret: true` hides values in reports and logs |
-| `select`, `upload`, `download`, `drag`; visual `mask` and `clip` | Works on web (Playwright) |
-| Local test inbox (`ruvi inbox`) with `email` and `sms` steps | Works |
-| Run history, flaky detection, quarantine (`ruvi stats`, `ruvi quarantine`) | Works; quarantine is opt-in, failures are still reported |
-| Slack alerts (`--slack`) and GitHub PR comments (`--pr-comment`) | Mock-tested only; real Slack and GitHub were not tested |
-| Explore: reproduction run, `--open-pr`, knowledge notes | Mock-tested only for GitHub |
-| Bug export (`ruvi export`): Markdown/JSON files, GitHub/Linear issues | Files work; issue creation and upload tested against mock APIs only |
-| VS Code extension (`ide/vscode`) | Tested in VS Code 1.151.1 in an extension-host window; not on the Marketplace |
-| Real email/SMS providers (MailSlurp, IMAP, Twilio) | Mock-tested only; real accounts not tested |
-| Landing website (`/`) and dashboard (`/app`) from `ruvi serve` | Works; checked at phone and desktop sizes |
-| Hosted cloud browsers, device farm, accounts, teams, billing | **Not built** |
-
 ## Choose your platform
 
 | Platform | One-time setup | First test | Guide |
 | --- | --- | --- | --- |
 | Web | `npx playwright install chromium` | `node dist/cli.js run examples/tests/web-demo.yaml` | [docs/web.md](docs/web.md) |
-| Android | Start an emulator (`adb devices` shows it); a USB phone uses the same path but real phones were not tested | `node dist/cli.js run examples/tests/android-demo.yaml` | [docs/android.md](docs/android.md) |
+| Android | Start an emulator and confirm it appears in `adb devices` | `node dist/cli.js run examples/tests/android-demo.yaml` | [docs/android.md](docs/android.md) |
 | iOS | Boot a simulator and run WebDriverAgent on port 8100 | `node dist/cli.js run examples/tests/ios-demo.yaml` | [docs/ios.md](docs/ios.md) |
 | Desktop | macOS only: allow Screen Recording and Accessibility, then reopen the terminal or app that runs RUVI | `node dist/cli.js run examples/tests/desktop-demo.yaml` | [docs/desktop.md](docs/desktop.md) |
 | Electron | Set `target.executable` to a built Electron app | `node dist/cli.js run examples/tests/electron-demo.yaml` | [docs/desktop.md](docs/desktop.md#electron-apps) |
@@ -163,6 +115,9 @@ on real phones. Windows and Linux were **not tested**. See
 Every guide is listed in [docs/README.md](docs/README.md).
 
 ## Commands
+
+In a source checkout, use `node dist/cli.js` wherever the examples use `ruvi`.
+The optional `doctor` check also looks for mobile tools, even if you only run web tests.
 
 ```bash
 ruvi doctor                       # check browser, engines, adb, model, Ollama
@@ -190,7 +145,7 @@ ruvi quarantine [list | add <test> | remove <test> | scan]
 ruvi stats [--json]               # pass rates and flaky tests from history
 ruvi maestro <test.yaml>          # print the Maestro flow for a test
 ruvi init [--dir d]               # starter test + GitHub workflow
-ruvi serve [--port 3000] [--dir d]  # website at / and dashboard at /app
+ruvi serve [--port 3000] [--dir d]  # open the local dashboard at /app
 ruvi mcp                          # MCP server on stdio
 ```
 
@@ -201,12 +156,6 @@ ruvi mcp                          # MCP server on stdio
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
 `--slack url`, `--pr-comment`, `--pr N`.
-
-New in the daily-driver workflow: the `ruvi demo` quick start, failure
-diagnosis, Playwright traces, bug-to-regression workflow and MCP verification
-tools, API testing, data cases, accessibility, performance, profiles, watch
-mode, clustering, Playwright export and baseline approval. See
-[docs/features.md](docs/features.md) for examples and the full workflow.
 
 Use `--changed --shard N/M` for sharded CI. Keep the same checkout and
 configuration on each worker. AI selection requires an unsharded run because
@@ -320,30 +269,9 @@ test automation.
 | [docs/explore.md](docs/explore.md) | AI bug bash: plan, run, triage, bug reports, export, PRs |
 | [docs/integrations.md](docs/integrations.md) | Email and SMS inbox, providers, Slack, GitHub, Linear, MCP, CI |
 | [docs/dashboard.md](docs/dashboard.md) | Dashboard, browser editor, screenshot gallery, VS Code extension |
-| [docs/troubleshooting.md](docs/troubleshooting.md) | Common errors with fixes, and honest limits |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | Common errors, fixes and platform requirements |
 
 Project: [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md).
-
-## Honest limits
-
-- **Tested on macOS only.** Android and iOS were tested on emulators and
-  simulators, not on real phones. Windows and Linux were not tested.
-- **Cross-browser:** Chromium was tested. Firefox and WebKit adapters are
-  wired, but their browsers were not installed during this check. Run
-  `npx playwright install firefox webkit` to use them.
-- **Accessibility:** the `a11y` step is a built-in fast check, not a full WCAG
-  audit or a replacement for axe-core.
-- **AI paths need a model.** Local Ollama models are slower and less accurate
-  than cloud models. The 8b Android `act` step took 162 s on device
-  screenshots.
-- **Desktop runs are not verified end-to-end.** On the test Mac they stopped at
-  step 1 because the terminal app lacked Screen Recording permission.
-- **External services were mock-tested.** Real Slack, GitHub, Linear,
-  MailSlurp, Twilio, and IMAP accounts were not tested.
-- **Not a hosted product.** There are no cloud browsers, device farms,
-  accounts, teams, or billing.
-
-The full list is in [docs/troubleshooting.md](docs/troubleshooting.md#honest-limits).
 
 ## License
 

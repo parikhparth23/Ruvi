@@ -5,12 +5,15 @@ demo, failure diagnosis, traces, regression tests, fix verification, API
 testing, data-driven cases, accessibility, performance, profiles, watch mode,
 clustering, Playwright export, and baseline approval.
 
-## 1. See RUVI work in under a minute
+## 1. Try the checkout demo
+
+After [installing from source](install.md), run the demo in the repository root.
 
 ```bash
-npx --yes -p ruviqa playwright install chromium   # one time
-npx ruviqa demo
+node dist/cli.js demo
 ```
+
+Use `node dist/cli.js` wherever the examples below say `ruvi`.
 
 `ruvi demo` uses the bundled shop (`examples/demo-app/shop-demo.html`). It
 needs no API key, no Ollama model and no external app. It does four things:
@@ -28,13 +31,6 @@ needs no API key, no Ollama model and no external app. It does four things:
 
 Options: `--no-open` (do not open the report), `--json` (machine-readable
 output), `--headed` (show the browser). The demo uses only local files.
-
-From a source checkout:
-
-```bash
-npm ci && npx playwright install chromium && npm run build
-node dist/cli.js demo --no-open
-```
 
 ## 2. AI failure diagnosis
 
