@@ -117,6 +117,10 @@ export interface TestSpec {
   tags?: string[];
   /** Browser for web tests. Default chromium. */
   browser?: BrowserName;
+  /** Browser language for web tests, for example "de-DE". */
+  locale?: string;
+  /** Browser time zone for web tests, for example "Europe/Berlin". */
+  timezone?: string;
   /** Values for {{name}} templates. */
   vars?: Record<string, string>;
   /** Data-driven cases: each case is a set of variable values. */
@@ -223,6 +227,10 @@ export interface RunResult {
   browser?: BrowserName;
   /** Viewport used for a web run. */
   viewport?: ViewportConfig;
+  /** Locale used for a web run. */
+  locale?: string;
+  /** Time zone used for a web run. */
+  timezone?: string;
   tags?: string[];
   /** Environment profile name, when one was used. */
   profile?: string;
