@@ -12,6 +12,10 @@ export const A11Y_RULES = [
   'frame-title',
   'duplicate-id',
   'positive-tabindex',
+  'heading-order',
+  'color-contrast',
+  'aria-hidden-focus',
+  'main-landmark',
 ] as const;
 
 export interface A11yIssue {
@@ -198,6 +202,92 @@ export async function auditAccessibility(page: Page, rules?: string[]): Promise<
       const value = Number(el.getAttribute('tabindex'));
       if (Number.isFinite(value) && value > 0) {
         push('positive-tabindex', 'low', el, `tabindex="${value}" changes the natural focus order.`);
+      }
+    }
+
+    const visibleBox = (el: Element): boolean => {
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const rect = (el as HTMLElement).getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+
+    // Heading order: levels must not jump down (for example h1 followed by h3).
+    let lastHeading = 0;
+    for (const el of Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]'))) {
+      if (!visibleBox(el)) continue;
+      const tag = el.tagName.toLowerCase();
+      let level = /^h[1-6]$/.test(tag) ? Number(tag[1]) : Number(el.getAttribute('aria-level') || 2);
+      if (!Number.isFinite(level) || level < 1 || level > 6) level = 2;
+      if (lastHeading > 0 && level > lastHeading + 1) {
+        push('heading-order', 'medium', el, `Heading level jumps from h${lastHeading} to h${level} ("${text(el).slice(0, 40)}").`);
+      }
+      lastHeading = level;
+    }
+
+    if (!document.querySelector('main, [role="main"]')) {
+      push('main-landmark', 'low', null, 'The page has no main landmark (<main> or role="main").');
+    }
+
+    for (const el of Array.from(document.querySelectorAll('[aria-hidden="true"]'))) {
+      const focusable = Array.from(
+        el.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable="true"],audio[controls],video[controls]'),
+      ).filter((node) => !node.hasAttribute('disabled') && node.getAttribute('tabindex') !== '-1');
+      if (focusable.length > 0) {
+        push('aria-hidden-focus', 'medium', el, 'An aria-hidden="true" element contains focusable content.');
+      }
+    }
+
+    // Text contrast against the nearest opaque background color.
+    const parseColor = (value: string): [number, number, number, number] | undefined => {
+      const m = value.match(/rgba?\(([^)]+)\)/);
+      if (!m) return undefined;
+      const parts = m[1].split(',').map((v) => parseFloat(v));
+      if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return undefined;
+      return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+    };
+    const luminance = (rgb: number[]) => {
+      const f = (c: number) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+    };
+    const backgroundOf = (el: Element): [number, number, number] => {
+      let cur: Element | null = el;
+      while (cur) {
+        const c = parseColor(window.getComputedStyle(cur).backgroundColor);
+        if (c && c[3] > 0.5) return [c[0], c[1], c[2]];
+        cur = cur.parentElement;
+      }
+      return [255, 255, 255];
+    };
+    let contrastChecked = 0;
+    for (const el of Array.from(document.body ? document.body.querySelectorAll('*') : [])) {
+      if (contrastChecked >= 400) break;
+      if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'OPTION', 'HEAD'].includes(el.tagName)) continue;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 1) continue;
+      // Only elements with their own text, so wrappers do not repeat child findings.
+      const own = Array.from(el.childNodes)
+        .filter((n) => n.nodeType === 3)
+        .map((n) => String(n.textContent ?? '').trim())
+        .join(' ');
+      if (!own) continue;
+      const rect = (el as HTMLElement).getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const fg = parseColor(style.color);
+      if (!fg || fg[3] === 0) continue;
+      contrastChecked++;
+      const l1 = luminance([fg[0], fg[1], fg[2]]);
+      const l2 = luminance(backgroundOf(el));
+      const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      const size = parseFloat(style.fontSize || '16');
+      const bold = Number(style.fontWeight) >= 700 || style.fontWeight === 'bold';
+      const large = size >= 24 || (size >= 18.66 && bold);
+      const need = large ? 3 : 4.5;
+      if (ratio < need) {
+        push('color-contrast', 'high', el, `Low text contrast ${ratio.toFixed(2)}:1 (needs ${need}:1) for "${own.slice(0, 30)}".`);
       }
     }
     return out;

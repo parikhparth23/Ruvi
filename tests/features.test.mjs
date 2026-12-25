@@ -72,10 +72,10 @@ function appHandler(state) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(
         `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RUVI feature page</title></head>` +
-          `<body><button id="load" type="button">Load</button><div id="result">none</div>` +
+          `<body style="background:#fff;color:#111"><main><h1>RUVI feature page</h1><button id="load" type="button">Load</button><div id="result">none</div>` +
           `<script>document.getElementById('load').onclick=async()=>{try{const r=await fetch('/api/data');` +
           `if(!r.ok) throw new Error('bad status');const d=await r.json();` +
-          `document.getElementById('result').textContent=d.message;}catch(e){document.getElementById('result').textContent='ERROR';}}</script></body></html>`,
+          `document.getElementById('result').textContent=d.message;}catch(e){document.getElementById('result').textContent='ERROR';}}</script></main></body></html>`,
       );
       return;
     }

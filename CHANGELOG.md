@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — deeper accessibility checks
+
+- Added four built-in `a11y` rules: `heading-order` (skipped heading levels), `color-contrast` (text below WCAG AA contrast, using the nearest opaque background), `aria-hidden-focus` (focusable content inside `aria-hidden="true"`), and `main-landmark` (no `<main>` or `role="main"`). Use `a11y: { rules: [...] }` to run only some rules.
+
 ## Unreleased — release-review correctness fixes
 
 - Fixed dashboard startup and added a report link for each case. The dashboard and MCP now honor `RUVI_PROFILE`.

@@ -323,7 +323,8 @@ steps:
 
 Rules: `html-lang`, `document-title`, `image-alt`, `input-label`,
 `button-name`, `link-name`, `frame-title`, `duplicate-id`,
-`positive-tabindex`. A step fails when it finds an issue and lists each rule,
+`positive-tabindex`, `heading-order`, `color-contrast`, `aria-hidden-focus`,
+`main-landmark`. A step fails when it finds an issue and lists each rule,
 severity, message and selector. It passes with `no accessibility issues found`.
 Unknown rule names are rejected instead of silently filtering out every issue.
 The check covers blank `lang`/`title` values, empty labels, broken
@@ -331,6 +332,17 @@ The check covers blank `lang`/`title` values, empty labels, broken
 values, `role="img"` without a name and image-map areas without alt text. Rule
 filters run before the 200-item limit, so filtering cannot hide later issues.
 This is a fast built-in check, not a full WCAG audit.
+
+Deeper checks added in v0.8:
+
+| Rule | What it finds |
+| --- | --- |
+| `heading-order` | A visible heading level that jumps down, for example `h1` followed by `h3`. |
+| `color-contrast` | Visible text below WCAG AA contrast (4.5:1, or 3:1 for large or bold-large text). Uses the nearest opaque background color and checks up to 400 elements. |
+| `aria-hidden-focus` | An `aria-hidden="true"` element that contains a focusable control. |
+| `main-landmark` | A page with no `<main>` element or `role="main"`. |
+
+Limit a run to one rule with `a11y: { rules: [color-contrast] }`.
 
 ### Performance checks
 
