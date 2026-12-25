@@ -2,8 +2,9 @@
 
 This guide covers the features built for daily use and for AI coding agents:
 demo, failure diagnosis, traces, regression tests, fix verification, API
-testing, data-driven cases, accessibility, performance, profiles, watch mode,
-clustering, Playwright export, and baseline approval.
+testing, data-driven cases, accessibility, internationalization (i18n),
+performance, profiles, watch mode, clustering, Playwright export, and baseline
+approval.
 
 ## 1. Try the checkout demo
 
@@ -312,6 +313,46 @@ steps:
 Mocks apply to browser requests on web and Electron (Playwright routing).
 `delayMs` delays the response; `abort: true` fails the request like a network
 error. `unmock` removes mocks.
+
+### Internationalization checks (`i18n`)
+
+Set `locale` (and `timezone`) on the test, then add an `i18n` step. The step
+checks the page language, looks for untranslated keys or placeholders, and
+checks that dates, numbers, and currency use the locale format.
+
+```yaml
+platform: web
+locale: de-DE
+timezone: Europe/Berlin
+target:
+  url: https://shop.example.com/checkout
+steps:
+  - i18n: {}                                  # html lang + untranslated scan
+  - i18n: de-DE                               # same, with an explicit locale
+  - i18n:
+      date: "2026-12-31"                       # page must show 31.12.2026 (de-DE)
+      number: 1234.5                         # page must show 1.234,5
+      currency: { amount: 1234.5, code: EUR }   # page must show 1.234,50 €
+      ignore: ["demo.app", "v1.2"]            # text that is not a missing key
+```
+
+Rules: `html-lang` (page lang matches the locale), `untranslated` (raw keys
+such as `checkout.form.title`, `{{name}}`, `%s`, `[missing: ...]`),
+`date-format`, `number-format`, `currency-format`. The step fails when it
+finds an issue and lists each rule, severity and message. It passes with
+`no i18n issues found (de-DE)`.
+
+- Offline and deterministic: formats come from the browser locale settings
+  plus local `Intl` formatting. No model call.
+- The step locale wins over the test `locale` (which you can also set with
+  `ruvi run --locale`).
+- `date-format`, `number-format`, and `currency-format` need a locale. The
+  `html-lang` and `untranslated` checks also run without one.
+- `untranslated: false` turns off the key scan for a step that shows raw
+  data on purpose.
+- Domain names, file names, and version numbers are skipped in the
+  untranslated scan to avoid false alarms.
+- Web and Electron only.
 
 ### Accessibility testing
 

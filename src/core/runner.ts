@@ -6,6 +6,7 @@ import type { Driver, DriverContext } from '../drivers/base.js';
 import { errorMessage, sleep } from '../drivers/util.js';
 import { createAiUsageSession, runWithAiUsage, summarizeAiUsage, type UsageCollector } from './ai.js';
 import { formatA11yIssues } from './a11y.js';
+import { formatI18nIssues, i18nNeedsLocale } from './i18n.js';
 import type { CacheData } from './cache.js';
 import { diagnoseRun } from './diagnose.js';
 import { recordHistory } from './health.js';
@@ -157,6 +158,8 @@ export async function executeStep(
     runStartedAt?: number;
     /** Base URL for relative `request` steps. */
     baseUrl?: string;
+    /** Effective test locale, used by the i18n step when the step has none. */
+    locale?: string;
   } = {},
 ): Promise<StepOutcome> {
   // Fill {{name}} values captured by earlier query / email / sms steps.
@@ -395,6 +398,29 @@ export async function executeStep(
       if (opts.dryRun) return { detail: 'simulated network mock removal' };
       await required(driver, 'unmock', 'unmock', platform).call(driver, step.url);
       return { detail: step.url ? 'network mock removed' : 'all network mocks removed' };
+    }
+    case 'i18n': {
+      if (opts.dryRun) return { detail: 'simulated internationalization check' };
+      if (platform !== 'web' && platform !== 'electron') {
+        throw new Error('The "i18n" step is only supported on "web" and "electron".');
+      }
+      const locale = step.locale ?? opts.locale;
+      if (i18nNeedsLocale(step) && !locale) {
+        throw new Error('The "i18n" step needs a locale for date, number, or currency checks. Add locale to the test (or --locale), or set i18n: { locale: "de-DE" }.');
+      }
+      const issues = await required(driver, 'i18nAudit', 'i18n', platform).call(driver, {
+        ...(locale ? { locale } : {}),
+        ...(step.untranslated !== undefined ? { untranslated: step.untranslated } : {}),
+        ...(step.date !== undefined ? { date: step.date } : {}),
+        ...(step.dateStyle !== undefined ? { dateStyle: step.dateStyle } : {}),
+        ...(step.number !== undefined ? { number: step.number } : {}),
+        ...(step.currency !== undefined ? { currency: step.currency } : {}),
+        ...(step.ignore !== undefined ? { ignore: step.ignore } : {}),
+      });
+      if (issues.length > 0) {
+        throw new Error(`Internationalization check found ${issues.length} issue(s):\n${formatI18nIssues(issues)}`);
+      }
+      return { detail: `no i18n issues found${locale ? ` (${locale})` : ''}` };
     }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
@@ -652,6 +678,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
           redactor,
           runStartedAt: startedAt.getTime(),
           baseUrl,
+          ...(locale ? { locale } : {}),
         });
         // Captured values marked secret (query / email / sms) are hidden from now on.
         if (hasSecret(plan.step) && outcome.value !== undefined) {

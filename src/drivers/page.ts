@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chatJson, recordAiCall, resolveAiConfig } from '../core/ai.js';
 import { auditAccessibility, type A11yIssue } from '../core/a11y.js';
+import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
 import { knowledgeSection } from '../core/knowledge.js';
 import { memorySection } from '../core/memory.js';
 import { readPerformance, type PerformanceMetrics } from '../core/performance.js';
@@ -398,6 +399,14 @@ Choose the candidate that best matches what the old selector or the page should 
 
   async a11yAudit(rules?: string[]): Promise<A11yIssue[]> {
     return await auditAccessibility(this.needPage(), rules);
+  }
+
+  async i18nAudit(request: I18nRequest): Promise<I18nIssue[]> {
+    const page = await this.needPage().evaluate(() => ({
+      lang: document.documentElement.getAttribute('lang') ?? '',
+      text: String(document.body?.innerText ?? '').slice(0, 20000),
+    }));
+    return checkI18nText({ ...request, lang: page.lang, text: page.text });
   }
 
   async performance(): Promise<PerformanceMetrics> {

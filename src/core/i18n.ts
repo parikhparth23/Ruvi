@@ -1,0 +1,208 @@
+import type { I18nCurrency, I18nDateStyle } from './types.js';
+
+export type I18nSeverity = 'high' | 'medium' | 'low';
+
+export interface I18nIssue {
+  rule: string;
+  severity: I18nSeverity;
+  message: string;
+}
+
+export interface I18nRequest {
+  locale?: string;
+  untranslated?: boolean;
+  date?: string;
+  dateStyle?: I18nDateStyle;
+  number?: number;
+  currency?: I18nCurrency;
+  ignore?: string[];
+}
+
+export interface I18nPageInput extends I18nRequest {
+  /** The page's <html lang> value. */
+  lang?: string;
+  /** Visible page text. */
+  text: string;
+}
+
+const DATE_STYLES: I18nDateStyle[] = ['short', 'medium', 'long', 'full'];
+
+function normalizeSpace(text: string): string {
+  return text.replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** True when date, number, or currency checks need a locale to format the expected text. */
+export function i18nNeedsLocale(req: I18nRequest): boolean {
+  return req.date !== undefined || req.number !== undefined || req.currency !== undefined;
+}
+
+function languageOf(tag: string): string {
+  return tag.trim().toLowerCase().split(/[-_]/)[0] ?? '';
+}
+
+/** Formatted candidates for a date, most preferred first. */
+function dateCandidates(locale: string, iso: string, style: I18nDateStyle): string[] {
+  const date = new Date(iso);
+  const out: string[] = [];
+  const styles: I18nDateStyle[] = [style, ...DATE_STYLES.filter((s) => s !== style)];
+  for (const s of styles) {
+    try {
+      // ISO dates are calendar dates in UTC; keep the same day on every machine.
+      out.push(new Intl.DateTimeFormat(locale, { dateStyle: s, timeZone: 'UTC' }).format(date));
+    } catch {
+      // ignore an unsupported style for this runtime
+    }
+  }
+  // Numeric fallback, so a form like 31.12.2026 is accepted for de-DE.
+  try {
+    out.push(
+      new Intl.DateTimeFormat(locale, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(date),
+      new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' }).format(date),
+    );
+  } catch {
+    // ignore
+  }
+  return [...new Set(out.map(normalizeSpace).filter(Boolean))];
+}
+
+function numberCandidates(locale: string, value: number): string[] {
+  const decimals = (String(value).split('.')[1] ?? '').length;
+  const opts: Intl.NumberFormatOptions[] = [
+    { maximumFractionDigits: Math.max(decimals, 0) },
+    { minimumFractionDigits: decimals, maximumFractionDigits: Math.max(decimals, 2) },
+    {},
+  ];
+  const out: string[] = [];
+  for (const o of opts) {
+    try {
+      out.push(new Intl.NumberFormat(locale, o).format(value));
+    } catch {
+      // ignore
+    }
+  }
+  return [...new Set(out.map(normalizeSpace).filter(Boolean))];
+}
+
+function currencyCandidates(locale: string, amount: number, code: string): string[] {
+  const out: string[] = [];
+  for (const currencyDisplay of ['symbol', 'code'] as const) {
+    try {
+      out.push(new Intl.NumberFormat(locale, { style: 'currency', currency: code, currencyDisplay }).format(amount));
+    } catch {
+      // ignore
+    }
+  }
+  return [...new Set(out.map(normalizeSpace).filter(Boolean))];
+}
+
+// Keys such as "checkout.form.title" or "cart_item_count". Domain names, file
+// names and version numbers are skipped to avoid false alarms.
+const KEY_TOKEN = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+$/;
+const FILE_OR_DOMAIN_END =
+  /\.(?:com|net|org|io|dev|app|test|example|html?|css|js|mjs|json|ya?ml|txt|md|pdf|zip|png|jpe?g|gif|svg|webp)$/i;
+
+function untranslatedTokens(text: string): string[] {
+  const found: string[] = [];
+  const add = (token: string) => {
+    if (token && !found.includes(token) && found.length < 50) found.push(token);
+  };
+  const template = text.match(/\{\{[^{}\n]{1,60}\}\}|%[sd]\b|\[missing:[^\]\n]{1,60}\]/gi) ?? [];
+  for (const t of template) add(t.trim());
+  for (const raw of text.split(/[\s,;:!?()[\]{}<>"'`|/\\]+/)) {
+    const token = raw.replace(/^[-–—•*]+|[-–—•*.!?:;]+$/g, '');
+    if (!KEY_TOKEN.test(token)) continue;
+    if (FILE_OR_DOMAIN_END.test(token)) continue;
+    if (raw.includes('@')) continue;
+    const dots = token.split('.').length - 1;
+    const hasUnderscore = token.includes('_');
+    if (dots < 2 && !hasUnderscore) continue;
+    if (token.split('.').some((part) => part.length > 24)) continue;
+    add(token);
+  }
+  return found;
+}
+
+/** Pure i18n checks on page text and <html lang>. Deterministic, no model calls. */
+export function checkI18nText(input: I18nPageInput): I18nIssue[] {
+  const issues: I18nIssue[] = [];
+  const locale = input.locale;
+  const text = normalizeSpace(input.text);
+
+  if (locale) {
+    const lang = (input.lang ?? '').trim();
+    if (!lang) {
+      issues.push({
+        rule: 'html-lang',
+        severity: 'medium',
+        message: `The <html> element has no lang attribute (expected "${locale}").`,
+      });
+    } else if (languageOf(lang) !== languageOf(locale)) {
+      issues.push({
+        rule: 'html-lang',
+        severity: 'medium',
+        message: `The page lang is "${lang}" but the test locale is "${locale}".`,
+      });
+    }
+  }
+
+  if (input.untranslated !== false) {
+    let scan = text;
+    for (const snippet of input.ignore ?? []) {
+      const clean = normalizeSpace(snippet);
+      if (clean) scan = scan.split(clean).join(' ');
+    }
+    const tokens = untranslatedTokens(scan);
+    if (tokens.length > 0) {
+      const shown = tokens.slice(0, 5).join(', ');
+      issues.push({
+        rule: 'untranslated',
+        severity: 'medium',
+        message: `Found ${tokens.length} possible untranslated key or placeholder token(s): ${shown}${tokens.length > 5 ? ', ...' : ''}. Use i18n: { ignore: [...] } to skip expected text.`,
+      });
+    }
+  }
+
+  if (!locale) return issues;
+
+  if (input.date) {
+    const style = input.dateStyle ?? 'medium';
+    const candidates = dateCandidates(locale, input.date, style);
+    if (candidates.length > 0 && !candidates.some((c) => text.includes(c))) {
+      issues.push({
+        rule: 'date-format',
+        severity: 'medium',
+        message: `Date "${input.date}" is not shown in a ${locale} format. Expected one of: ${candidates.slice(0, 3).join(', ')}.`,
+      });
+    }
+  }
+
+  if (input.number !== undefined) {
+    const candidates = numberCandidates(locale, input.number);
+    if (candidates.length > 0 && !candidates.some((c) => text.includes(c))) {
+      issues.push({
+        rule: 'number-format',
+        severity: 'medium',
+        message: `Number ${input.number} is not shown in a ${locale} format. Expected one of: ${candidates.slice(0, 3).join(', ')}.`,
+      });
+    }
+  }
+
+  if (input.currency) {
+    const candidates = currencyCandidates(locale, input.currency.amount, input.currency.code);
+    if (candidates.length > 0 && !candidates.some((c) => text.includes(c))) {
+      issues.push({
+        rule: 'currency-format',
+        severity: 'medium',
+        message: `Amount ${input.currency.amount} ${input.currency.code} is not shown in a ${locale} format. Expected one of: ${candidates.slice(0, 3).join(', ')}.`,
+      });
+    }
+  }
+
+  return issues;
+}
+
+export function formatI18nIssues(issues: I18nIssue[], max = 12): string {
+  const lines = issues.slice(0, max).map((issue) => `- [${issue.severity}] ${issue.rule}: ${issue.message}`);
+  if (issues.length > max) lines.push(`- ...and ${issues.length - max} more issue(s)`);
+  return lines.join('\n');
+}

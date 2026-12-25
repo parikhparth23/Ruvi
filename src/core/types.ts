@@ -34,6 +34,13 @@ export interface TargetConfig {
   viewport?: ViewportConfig;
 }
 
+export interface I18nCurrency {
+  amount: number;
+  code: string;
+}
+
+export type I18nDateStyle = 'short' | 'medium' | 'long' | 'full';
+
 export interface VisualClip {
   x: number;
   y: number;
@@ -81,6 +88,16 @@ export type Step =
       abort?: boolean;
     }
   | { kind: 'unmock'; url?: string }
+  | {
+      kind: 'i18n';
+      locale?: string;
+      untranslated?: boolean;
+      date?: string;
+      dateStyle?: I18nDateStyle;
+      number?: number;
+      currency?: I18nCurrency;
+      ignore?: string[];
+    }
   | { kind: 'a11y'; rules?: string[] }
   | {
       kind: 'performance';

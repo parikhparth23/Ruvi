@@ -210,6 +210,7 @@ steps:
   - mock: { url: /api/pay, status: 500, json: { ok: false } }
   - unmock: all
   - a11y: {}
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }   # needs locale: de-DE
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in
   - email: { name: otp, subject: "code", regex: "([0-9]{6})" }

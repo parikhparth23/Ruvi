@@ -1649,6 +1649,7 @@ Test features:
   mock: { url: /api/pay, status: 500, json: {...}, delayMs: 500 }   Network mocks; unmock: all
   request: { method: POST, url: /api/cart, json: {...}, expectStatus: 200, expectJson: {...}, save: token }   API testing
   a11y: {}                           Accessibility audit; a11y: { rules: [image-alt] } limits rules
+  i18n: { locale: de-DE, date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }   Locale checks (with locale: de-DE)
   performance: { maxLoadMs: 2000, maxRequests: 30 }   Navigation/resource timing checks
   Environment profiles (.ruvi/config.yaml):
     profiles:
