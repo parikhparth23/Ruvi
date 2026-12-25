@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — locale and time zone settings
+
+- Web tests accept `locale` and `timezone` (for example `de-DE` and `Europe/Berlin`), and `ruvi run` accepts `--locale` and `--timezone` to override them. Values are validated, passed to the browser context, recorded in the run result and last-failure record, and included in the run fingerprint, so verify and the replay cache treat a changed locale or time zone as a new setting.
+
 ## Unreleased — release-review correctness fixes
 
 - Fixed dashboard startup and added a report link for each case. The dashboard and MCP now honor `RUVI_PROFILE`.

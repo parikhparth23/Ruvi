@@ -166,6 +166,30 @@ AI steps send a screenshot and page text to the model endpoint. With a local
 Ollama model on `127.0.0.1`, that data stays on your machine. With a remote
 `MIDSCENE_MODEL_BASE_URL`, it is sent to that endpoint.
 
+## Language and time zone
+
+Set the browser language and time zone for a web test with `locale` and
+`timezone`. Both take standard values: a language tag such as `de-DE`, and an
+IANA time zone name such as `Europe/Berlin`.
+
+```yaml
+platform: web
+locale: de-DE
+timezone: Europe/Berlin
+target:
+  url: https://shop.example.com/login
+steps:
+  - goto: https://shop.example.com/account
+  - expectText: "Bestellungen"
+```
+
+Override them for one run with `ruvi run tests/checkout.yaml --locale fr-FR
+--timezone America/New_York`. RUVI opens the browser with that locale and time
+zone, so the page renders dates, numbers, and text for that region. The values
+are part of the run fingerprint: a change to `locale` or `timezone` makes
+`verify` ask for a new run, and the replay cache runs the steps again.
+
+
 ## Visual diff
 
 ```yaml

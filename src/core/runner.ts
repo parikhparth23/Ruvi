@@ -60,6 +60,10 @@ export interface RunOptions {
   browser?: BrowserName;
   /** Viewport override for web and Electron tests. */
   viewport?: ViewportConfig;
+  /** Locale override for web tests, for example "de-DE". */
+  locale?: string;
+  /** Time zone override for web tests, for example "Europe/Berlin". */
+  timezone?: string;
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   /** Use a configured AI model to diagnose a failed run (adds result.diagnosis). */
@@ -451,12 +455,14 @@ export function lastFailureFile(cwd = process.cwd()): string {
 }
 
 /** Resolve defaults once for both execution and comparisons with saved runs. */
-export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, 'browser' | 'viewport' | 'profile'> {
+export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, 'browser' | 'viewport' | 'profile' | 'locale' | 'timezone'> {
   const web = spec.platform === 'web' || spec.platform === 'electron';
   return {
     browser: web ? opts.browser ?? spec.browser ?? 'chromium' : undefined,
     viewport: web ? opts.viewport ?? spec.target.viewport ?? { width: 1280, height: 800 } : undefined,
     profile: opts.profile,
+    locale: spec.platform === 'web' ? opts.locale ?? spec.locale : undefined,
+    timezone: spec.platform === 'web' ? opts.timezone ?? spec.timezone : undefined,
   };
 }
 
@@ -466,6 +472,8 @@ export function specFingerprint(
   browser?: BrowserName,
   viewport?: ViewportConfig,
   profile?: string,
+  locale?: string,
+  timezone?: string,
 ): string {
   const payload = {
     file: spec.file,
@@ -476,6 +484,8 @@ export function specFingerprint(
     browser: browser ?? null,
     viewport: viewport ?? null,
     profile: profile ?? null,
+    locale: locale ?? null,
+    timezone: timezone ?? null,
     timeoutMs: spec.timeoutMs ?? 15000,
     tags: spec.tags ?? [],
     vars: spec.vars ?? {},
@@ -503,6 +513,8 @@ function recordLastFailure(cwd: string, result: RunResult): void {
     ...(result.viewport ? { viewport: result.viewport } : {}),
     ...(result.profile ? { profile: result.profile } : {}),
     ...(result.caseLabel ? { caseLabel: result.caseLabel } : {}),
+    ...(result.locale ? { locale: result.locale } : {}),
+    ...(result.timezone ? { timezone: result.timezone } : {}),
   };
   const file = lastFailureFile(cwd);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -545,7 +557,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
     if (logs.length > 200) logs.shift();
     opts.onLog?.(line);
   };
-  const { browser, viewport } = runSettings(spec, opts);
+  const { browser, viewport, locale, timezone } = runSettings(spec, opts);
   const target = opts.viewport ? { ...spec.target, viewport: opts.viewport } : spec.target;
   const ctx: DriverContext = {
     runDir,
@@ -554,6 +566,8 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
     headed: !!opts.headed,
     video: !!opts.video,
     browser,
+    ...(locale ? { locale } : {}),
+    ...(timezone ? { timezoneId: timezone } : {}),
     trace: !!opts.trace,
     onLog: emitLog,
   };
@@ -588,10 +602,12 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   };
   if (browser) result.browser = browser;
   if (viewport) result.viewport = viewport;
+  if (locale) result.locale = locale;
+  if (timezone) result.timezone = timezone;
   if (spec.tags && spec.tags.length > 0) result.tags = [...spec.tags];
   if (spec.caseLabel) result.caseLabel = spec.caseLabel;
   if (opts.profile) result.profile = opts.profile;
-  result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile);
+  result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile, locale, timezone);
 
   // AI steps are never replayed from a cache: every run calls the driver for real.
   if (opts.cache === true || spec.cache === true) {

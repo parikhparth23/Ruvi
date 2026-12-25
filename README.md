@@ -165,7 +165,7 @@ ruvi mcp                          # MCP server on stdio
 
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
 `--diagnose`, `--heal`, `--tags smoke`, `--browser chromium,firefox,webkit`,
-`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`,
+`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--timezone Europe/Berlin`,
 `--update-baselines`, `--require-baselines`,
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
@@ -188,6 +188,8 @@ platform: web          # web | android | ios | desktop | electron
 target:
   url: https://shop.example.com/login
 timeoutMs: 15000
+locale: de-DE             # browser language (web only)
+timezone: Europe/Berlin  # browser time zone (web only)
 steps:
   # Deterministic steps (web and electron)
   - fill: { selector: "#email", value: "{{env.RUVI_EMAIL}}", secret: true }

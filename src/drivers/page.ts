@@ -54,6 +54,8 @@ export class PageDriver implements Driver {
       this.browser = await this.pw[browserName].launch({ headless: !ctx.headed });
       this.context = await this.browser.newContext({
         viewport,
+        ...(ctx.locale ? { locale: ctx.locale } : {}),
+        ...(ctx.timezoneId ? { timezoneId: ctx.timezoneId } : {}),
         ...(ctx.video ? { recordVideo: { dir: videoDir, size: viewport } } : {}),
       });
       if (ctx.trace) {
