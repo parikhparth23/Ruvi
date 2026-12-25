@@ -5,6 +5,16 @@ demo, failure diagnosis, traces, regression tests, fix verification, API
 testing, data-driven cases, accessibility, performance, profiles, watch mode,
 clustering, Playwright export, and baseline approval.
 
+## Visual change notes
+
+When a `visual` step fails on a web or Electron test and an AI model is
+configured, RUVI sends the saved baseline and the current screenshot to the
+model. The failure message gets a short plain-English note that explains the
+mismatch, for example `What changed: The coupon field is now hidden behind the
+cart summary.` The note is best-effort: a model error never hides the visual
+failure, and a note never changes a fail into a pass. Disable it with
+`--no-visual-note`.
+
 ## 1. Try the checkout demo
 
 After [installing from source](install.md), run the demo in the repository root.

@@ -1102,7 +1102,7 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <dt>Self-healing selectors</dt>
               <dd>A renamed button breaks a selector. <code>--heal</code> asks the model for a new selector, checks that it is visible, and retries the step once.</dd>
               <dt>Visual diff</dt>
-              <dd>Catch unintended visual changes. A <code>visual</code> step compares pixels to a baseline, with optional masks and clips, and writes a red-marked diff image.</dd>
+              <dd>Catch unintended visual changes. A <code>visual</code> step compares pixels to a baseline, with optional masks and clips, and writes a red-marked diff image. When a check fails and a model is configured, an AI note in the failure says in plain words what changed on the page (<code>--no-visual-note</code> turns it off).</dd>
               <dt>Diagnosis and trace</dt>
               <dd>Every failed run gets a local diagnosis with a cause, evidence and next steps. Add <code>--diagnose</code> for AI diagnosis. <code>--trace</code> saves a Playwright trace; <code>ruvi trace</code> opens it or prints its path.</dd>
               <dt>Bug to verified fix</dt>

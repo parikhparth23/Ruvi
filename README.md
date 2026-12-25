@@ -166,7 +166,7 @@ ruvi mcp                          # MCP server on stdio
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
 `--diagnose`, `--heal`, `--tags smoke`, `--browser chromium,firefox,webkit`,
 `--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`,
-`--update-baselines`, `--require-baselines`,
+`--update-baselines`, `--require-baselines`, `--no-visual-note`,
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
 `--slack url`, `--pr-comment`, `--pr N`.
