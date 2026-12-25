@@ -207,6 +207,9 @@ steps:
   - request: { method: GET, url: /api/cart, expectStatus: 200, expectJson: { items: 1 }, save: cart }
   - mock: { url: /api/pay, status: 500, json: { ok: false } }
   - unmock: all
+  - network: offline              # simulate no connection (also: online | reset)
+  - network: { latencyMs: 400, downloadKbps: 500, uploadKbps: 250 }   # slow 3G-like network
+  - network: reset
   - a11y: {}
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in

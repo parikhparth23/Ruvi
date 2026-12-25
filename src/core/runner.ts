@@ -392,6 +392,22 @@ export async function executeStep(
       await required(driver, 'unmock', 'unmock', platform).call(driver, step.url);
       return { detail: step.url ? 'network mock removed' : 'all network mocks removed' };
     }
+    case 'network': {
+      if (opts.dryRun) return { detail: 'simulated network conditions' };
+      await required(driver, 'network', 'network', platform).call(driver, {
+        ...(step.offline !== undefined ? { offline: step.offline } : {}),
+        ...(step.latencyMs !== undefined ? { latencyMs: step.latencyMs } : {}),
+        ...(step.downloadKbps !== undefined ? { downloadKbps: step.downloadKbps } : {}),
+        ...(step.uploadKbps !== undefined ? { uploadKbps: step.uploadKbps } : {}),
+      });
+      const parts = [
+        step.offline === true ? 'offline' : step.offline === false ? 'online' : '',
+        step.latencyMs !== undefined ? `latency ${step.latencyMs}ms` : '',
+        step.downloadKbps !== undefined ? `download ${step.downloadKbps} kbps` : '',
+        step.uploadKbps !== undefined ? `upload ${step.uploadKbps} kbps` : '',
+      ].filter(Boolean);
+      return { detail: parts.length > 0 ? `network: ${parts.join(', ')}` : 'network conditions reset' };
+    }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
       if (platform !== 'web' && platform !== 'electron') {

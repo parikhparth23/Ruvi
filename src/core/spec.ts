@@ -27,6 +27,7 @@ export const STEP_NAMES = [
   'request',
   'mock',
   'unmock',
+  'network',
   'a11y',
   'performance',
   'visual',
@@ -328,6 +329,38 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       throw new Error(`${where} (unmock) needs a URL, true, or an empty value.`);
     }
+    case 'network': {
+      if (value === 'offline') return { kind, offline: true };
+      if (value === 'online' || value === 'reset' || value === true || value === null || value === undefined) return { kind };
+      if (typeof value === 'string') {
+        throw new Error(`${where} (network) needs "offline", "reset", "online", or an object such as { offline: true } or { latencyMs: 400 }.`);
+      }
+      const v = needObject(value, `${where} (network)`);
+      const allowed = ['offline', 'latencyMs', 'downloadKbps', 'uploadKbps'];
+      for (const key of Object.keys(v)) {
+        if (!allowed.includes(key)) throw new Error(`${where} (network): unknown field "${key}". Use ${allowed.join(', ')}.`);
+      }
+      const step: Step = { kind };
+      if (v.offline !== undefined) {
+        if (typeof v.offline !== 'boolean') throw new Error(`${where} (network.offline) needs true or false.`);
+        step.offline = v.offline;
+      }
+      if (v.latencyMs !== undefined) {
+        if (typeof v.latencyMs !== 'number' || !Number.isFinite(v.latencyMs) || v.latencyMs < 0) {
+          throw new Error(`${where} (network.latencyMs) needs a number of milliseconds (0 or more).`);
+        }
+        step.latencyMs = v.latencyMs;
+      }
+      for (const key of ['downloadKbps', 'uploadKbps'] as const) {
+        const n = v[key];
+        if (n === undefined) continue;
+        if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) {
+          throw new Error(`${where} (network.${key}) needs a positive number of kilobits per second.`);
+        }
+        step[key] = n;
+      }
+      return step;
+    }
     case 'a11y': {
       if (value === undefined || value === null || value === true) return { kind };
       if (typeof value === 'string') {
@@ -532,6 +565,16 @@ export function stepToYaml(step: Step): Record<string, unknown> {
     }
     case 'unmock':
       return { unmock: step.url ?? 'all' };
+    case 'network': {
+      const opts: Record<string, unknown> = {};
+      if (step.offline !== undefined) opts.offline = step.offline;
+      if (step.latencyMs !== undefined) opts.latencyMs = step.latencyMs;
+      if (step.downloadKbps !== undefined) opts.downloadKbps = step.downloadKbps;
+      if (step.uploadKbps !== undefined) opts.uploadKbps = step.uploadKbps;
+      if (Object.keys(opts).length === 0) return { network: 'reset' };
+      if (Object.keys(opts).length === 1 && opts.offline === true) return { network: 'offline' };
+      return { network: opts };
+    }
     case 'a11y':
       return { a11y: step.rules && step.rules.length > 0 ? { rules: step.rules } : {} };
     case 'performance': {
@@ -585,7 +628,7 @@ export function stepToYaml(step: Step): Record<string, unknown> {
 export function stepsForPlatform(platform: Platform): string[] {
   if (platform === 'web' || platform === 'electron') {
     return STEP_NAMES.filter(
-      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'a11y', 'performance'].includes(s),
+      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'network', 'a11y', 'performance'].includes(s),
     );
   }
   return ['launch', 'wait', 'act', 'tap', 'input', 'assert', 'query'];
@@ -633,6 +676,15 @@ export function describeStep(step: Step): string {
       return `mock ${step.method ? `${step.method} ` : ''}${step.url}${step.abort ? ' → abort' : ` → status ${step.status ?? 200}`}${step.delayMs ? ` after ${step.delayMs}ms` : ''}`;
     case 'unmock':
       return step.url ? `remove network mock ${step.url}` : 'remove network mocks';
+    case 'network': {
+      const parts = [
+        step.offline === true ? 'offline' : step.offline === false ? 'online' : '',
+        step.latencyMs !== undefined ? `latency ${step.latencyMs}ms` : '',
+        step.downloadKbps !== undefined ? `download ${step.downloadKbps} kbps` : '',
+        step.uploadKbps !== undefined ? `upload ${step.uploadKbps} kbps` : '',
+      ].filter(Boolean);
+      return parts.length > 0 ? `network: ${parts.join(', ')}` : 'network: reset (online)';
+    }
     case 'a11y':
       return `accessibility check${step.rules && step.rules.length > 0 ? ` (${step.rules.join(', ')})` : ''}`;
     case 'performance': {

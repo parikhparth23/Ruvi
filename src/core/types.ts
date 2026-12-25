@@ -81,6 +81,13 @@ export type Step =
       abort?: boolean;
     }
   | { kind: 'unmock'; url?: string }
+  | {
+      kind: 'network';
+      offline?: boolean;
+      latencyMs?: number;
+      downloadKbps?: number;
+      uploadKbps?: number;
+    }
   | { kind: 'a11y'; rules?: string[] }
   | {
       kind: 'performance';

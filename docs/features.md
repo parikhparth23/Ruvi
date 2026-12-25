@@ -306,12 +306,27 @@ steps:
   - expectText: "Payment failed"
   - unmock: /api/pay        # remove one mock
   - unmock: all             # remove all mocks (or: - unmock:)
+
+  # Network conditions (web and Electron)
+  - network: offline                              # no connection (all browsers)
+  - network: { latencyMs: 400 }                   # add 400 ms to every request (chromium)
+  - network: { downloadKbps: 500, uploadKbps: 250 }   # slow connection (chromium)
+  - network: { offline: false, latencyMs: 0 }     # back online with no limits
+  - network: reset                                # clear everything (same as online)
 ```
 
 `url` is a case-insensitive substring/regex pattern with `*` wildcards.
 Mocks apply to browser requests on web and Electron (Playwright routing).
 `delayMs` delays the response; `abort: true` fails the request like a network
 error. `unmock` removes mocks.
+
+`network` changes the real network of the browser page. Use `offline: true`
+to test offline states and error messages. `latencyMs`, `downloadKbps`, and
+`uploadKbps` make the page slow so you can test loading states, timeouts, and
+retries. Latency and speed limits use Chromium's network emulation, so they
+work on `chromium` web tests only. `offline` works in Chromium, Firefox, and
+WebKit, and in Electron. Send `network: reset` (or `online: true`) before the
+next test step that needs a normal connection.
 
 ### Accessibility testing
 
