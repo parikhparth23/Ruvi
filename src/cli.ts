@@ -20,7 +20,7 @@ import { addQuarantine, isQuarantined, loadQuarantine, removeQuarantine, scanFla
 import { startInbox } from './core/inbox.js';
 import { initProject } from './core/init.js';
 import { addKnowledge, clearKnowledge, knowledgeFile, listKnowledge } from './core/knowledge.js';
-import { addMemory, clearMemory, loadMemory, memoryFile } from './core/memory.js';
+import { addMemory, clearMemory, forgetMemory, loadMemory, memoryFile } from './core/memory.js';
 import { providerStatus } from './core/providers.js';
 import { exportToPlaywright } from './core/playwright-export.js';
 import { activateProfile, applyProfile } from './core/profiles.js';
@@ -1154,12 +1154,19 @@ function statsCmd(args: string[]): void {
 
 function memoryCmd(args: string[]): void {
   const cwd = process.cwd();
-  const sub = args[0] === 'add' || args[0] === 'list' || args[0] === 'clear' ? args.shift()! : 'list';
+  const sub = args[0] === 'add' || args[0] === 'list' || args[0] === 'forget' || args[0] === 'clear' ? args.shift()! : 'list';
   if (sub === 'add') {
     const text = args.join(' ').trim();
     if (!text) throw new Error('Usage: ruvi memory add "something the AI agents should remember"');
     const entry = addMemory('note', text, cwd);
     console.log(entry ? `Saved to memory (${path.relative(cwd, memoryFile(cwd)) || 'memory.json'}).` : 'The same note is already in recent memory.');
+    return;
+  }
+  if (sub === 'forget') {
+    const match = args.join(' ').trim();
+    if (!match) throw new Error('Usage: ruvi memory forget <id|text>   (get an id from: ruvi memory list)');
+    const removed = forgetMemory(cwd, match);
+    console.log(removed.length > 0 ? `Forgot ${removed.length} entr${removed.length === 1 ? 'y' : 'ies'}.` : `No memory entry matches "${match}".`);
     return;
   }
   if (sub === 'clear') {
@@ -1169,9 +1176,9 @@ function memoryCmd(args: string[]): void {
   }
   const entries = loadMemory(cwd);
   console.log(`Memory (${entries.length} entr${entries.length === 1 ? 'y' : 'ies'})`);
-  for (const e of entries) console.log(`  [${e.kind.padEnd(7)}] ${e.at.slice(0, 16).replace('T', ' ')}  ${e.text}`);
+  for (const e of entries) console.log(`  [${e.kind.padEnd(7)}] ${e.at.slice(0, 16).replace('T', ' ')}  ${e.id.slice(0, 8)}  ${e.text}`);
   if (entries.length === 0) {
-    console.log('  (empty) Entries are added after failed runs, healed selectors, flaky flips, and explore sessions. Add one with: ruvi memory add "..."');
+    console.log('  (empty) Entries are added after failed runs, fixed tests, healed selectors, flaky flips, and explore sessions. Add one with: ruvi memory add "..."');
   }
 }
 
@@ -1589,7 +1596,7 @@ Usage:
   ruvi record <url> [options]         Record clicks and typing into a YAML test
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
-  ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
+  ruvi memory [list | add "note" | forget <id|text> | clear]   What RUVI learned from past runs
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context
   ruvi quarantine [list | add <test> | remove <test> | scan]   Skip flaky tests without blocking CI

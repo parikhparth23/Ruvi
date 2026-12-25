@@ -1192,7 +1192,7 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <tr><td>ruvi maestro &lt;file&gt;</td><td>Prints the Maestro flow for a test. Add <code>engine: maestro</code> to run it with the Maestro CLI.</td></tr>
               <tr><td>ruvi inbox</td><td>Starts the local inbox for <code>email</code> and <code>sms</code> one-time-code steps. MailSlurp, IMAP, and Twilio can replace it for real messages.</td></tr>
               <tr><td>ruvi knowledge [add|list|clear]</td><td>Stores notes that AI agents read across runs.</td></tr>
-              <tr><td>ruvi memory [add|list|clear]</td><td>Stores what RUVI learned from past runs.</td></tr>
+              <tr><td>ruvi memory [add|list|forget|clear]</td><td>Stores what RUVI learned from past runs: failures, healed selectors, fixes, flaky tests. AI prompts use it as context. Forget one entry by id or text.</td></tr>
               <tr><td>ruvi init [--dir d]</td><td>Writes a starter test and a GitHub Actions workflow.</td></tr>
               <tr><td>ruvi serve</td><td>Starts the local dashboard at <code>/app</code> and prints the URL with an access token. In a RUVI source checkout, the website is available at <code>/</code>.</td></tr>
               <tr><td>ruvi mcp</td><td>Starts the MCP server for coding agents.</td></tr>

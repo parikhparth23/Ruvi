@@ -154,7 +154,7 @@ ruvi affected [--base ref] [--ai] [--json]   # tests touched by the git diff
 ruvi export [explore-id | latest] [--github] [--linear]   # bug files or issues
 ruvi inbox [--smtp-port 1025] [--http-port 8025]   # local test inbox
 ruvi knowledge [add "note" | list | clear]         # notes the AI agents read
-ruvi memory [add "note" | list | clear]            # what RUVI learned from past runs
+ruvi memory [add "note" | list | forget <id|text> | clear]   # what RUVI learned from past runs
 ruvi quarantine [list | add <test> | remove <test> | scan]
 ruvi stats [--json]               # pass rates and flaky tests from history
 ruvi maestro <test.yaml>          # print the Maestro flow for a test

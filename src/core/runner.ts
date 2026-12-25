@@ -770,6 +770,16 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
       if (result.status === 'failed') {
         const bad = result.steps.find((s) => s.status === 'failed');
         addMemory('run', `Test "${result.name}" (${result.file}) failed at step "${bad?.title ?? 'unknown'}"${bad?.error ? `: ${bad.error.split('\n')[0].slice(0, 160)}` : ''}`, cwd);
+      } else {
+        // A pass after a saved failure is a fix worth remembering.
+        try {
+          const lf = JSON.parse(fs.readFileSync(lastFailureFile(cwd), 'utf8')) as { file?: string; step?: string };
+          if (lf.file === result.file) {
+            addMemory('fix', `Test "${result.name}" (${result.file}) now passes${lf.step ? ` (was failing at "${lf.step}")` : ''}.`, cwd);
+          }
+        } catch {
+          // no saved failure for this project
+        }
       }
     }
   } catch {

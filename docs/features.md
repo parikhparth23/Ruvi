@@ -5,6 +5,28 @@ demo, failure diagnosis, traces, regression tests, fix verification, API
 testing, data-driven cases, accessibility, performance, profiles, watch mode,
 clustering, Playwright export, and baseline approval.
 
+## Run memory
+
+RUVI writes short facts to `.ruvi/memory.json` and gives the most recent ones
+to the AI as context in `explore`, `generate`, failure diagnosis, selector
+healing, `--changed --ai`, and visual change notes. It remembers:
+
+- failed steps and the first line of the error,
+- healed selectors (`old → new`),
+- tests that pass again after a saved failure (a fix),
+- flaky flips and explore findings,
+- your own notes.
+
+```bash
+ruvi memory list                      # show entries with short ids
+ruvi memory add "Use the staging tenant for coupons"
+ruvi memory forget 3f2a9c1b             # forget one entry by id or text
+ruvi memory clear                     # forget everything
+```
+
+Secrets are not written to memory: values marked `secret: true` are masked
+before a run is saved.
+
 ## 1. Try the checkout demo
 
 After [installing from source](install.md), run the demo in the repository root.

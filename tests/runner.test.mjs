@@ -5,7 +5,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
+import { PageDriver } from '../dist/drivers/page.js';
 import { recordHistory, testStats } from '../dist/core/health.js';
+import { addMemory, forgetMemory, loadMemory } from '../dist/core/memory.js';
 import { executeStep, runSpec } from '../dist/core/runner.js';
 import { parseSpec, parseStep } from '../dist/core/spec.js';
 import { compareVisual, baselineFile } from '../dist/core/visual.js';
@@ -79,6 +81,37 @@ test('RUVI cache state never turns an AI step into a pass without the driver', a
   await executeStep(driver, parseStep({ act: 'Add the cheapest headphones to the cart' }, 0), cache, 'web', {});
   assert.equal(acted, 1);
   assert.equal(cache.dirty, false);
+});
+
+test('memory forget removes one entry by id prefix or text', () => {
+  const cwd = tmpDir();
+  addMemory('note', 'Use the staging tenant for coupon tests', cwd);
+  const kept = addMemory('note', 'Always open the cart before checkout', cwd);
+  const removed = forgetMemory(cwd, kept.id.slice(0, 8));
+  assert.equal(removed.length, 1);
+  assert.deepEqual(loadMemory(cwd).map((e) => e.text), ['Use the staging tenant for coupon tests']);
+  assert.equal(forgetMemory(cwd, 'staging tenant').length, 1);
+  assert.equal(loadMemory(cwd).length, 0);
+  assert.equal(forgetMemory(cwd, '').length, 0);
+});
+
+test('a passing run after a saved failure records a fix in memory', async (t) => {
+  const cwd = tmpDir();
+  fs.mkdirSync(path.join(cwd, 'tests'), { recursive: true });
+  fs.mkdirSync(path.join(cwd, '.ruvi'), { recursive: true });
+  fs.writeFileSync(
+    path.join(cwd, '.ruvi', 'last-failure.json'),
+    JSON.stringify({ file: 'tests/fix.yaml', step: 'click #pay' }),
+  );
+  const spec = parseSpec('platform: web\nname: Fix check\nsteps:\n  - wait: 1\n', path.join(cwd, 'tests', 'fix.yaml'));
+  t.mock.method(PageDriver.prototype, 'init', async () => {});
+  t.mock.method(PageDriver.prototype, 'close', async () => {});
+  const result = await runSpec(spec, { cwd });
+  assert.equal(result.status, 'passed');
+  const fix = loadMemory(cwd).find((e) => e.kind === 'fix');
+  assert.ok(fix, 'expected a fix memory entry');
+  assert.match(fix.text, /now passes/);
+  assert.match(fix.text, /click #pay/);
 });
 
 test('visual step fails when the baseline is missing and requireBaselines is on', () => {
