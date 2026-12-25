@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { normalizeA11yRules } from './a11y.js';
+import { loadDataVars } from './data.js';
 import type { BrowserName, Engine, PerformanceThresholds, Platform, Step, TargetConfig, TestSpec, VisualClip } from './types.js';
 import { substituteDeep, substituteString } from './vars.js';
 
@@ -1068,6 +1069,19 @@ export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
   if (!fs.existsSync(file)) throw new Error(`Test file not found: ${file}`);
   const text = fs.readFileSync(file, 'utf8');
   const spec = parseSpec(text, file);
+  // Fake data from `ruvi data` (.ruvi/data.json) fills {{user1.email}} and similar.
+  // Values set in the test file itself always win.
+  const dataVars = loadDataVars(process.cwd());
+  if (Object.keys(dataVars).length > 0) {
+    const merged: Record<string, string> = { ...dataVars, ...(spec.vars ?? {}) };
+    spec.vars = merged;
+    if (!spec.cases) {
+      spec.steps = substituteDeep(spec.steps, merged) as Step[];
+      spec.target = substituteDeep(spec.target, merged) as TargetConfig;
+      if (spec.before) spec.before = substituteDeep(spec.before, merged) as Step[];
+      if (spec.after) spec.after = substituteDeep(spec.after, merged) as Step[];
+    }
+  }
   if (spec.steps.some((s) => s.kind === 'use')) {
     let rawSteps: unknown;
     try {
