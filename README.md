@@ -47,6 +47,9 @@ Look for **FIX VERIFIED**. The regression test is in
 - **[Record a browser session](docs/web.md#make-tests-for-you).** Walk through
   checkout once, then add an `expectText` step to the saved YAML to check the
   order total.
+- **[Replay AI steps with no model calls](docs/features.md#replay-cache-no-model-calls).**
+  Add `cache: true` or run with `--cache`. A step replays only when the test
+  and settings are the same, and `ruvi cache clear` removes saved steps.
 - **[Explore edge cases with AI](docs/explore.md).** Give `ruvi explore` a goal
   like “Apply the same coupon twice and check that the discount only applies once.”
 - **[Compare layouts](docs/features.md#responsive-viewports).** Run the same test
@@ -155,6 +158,7 @@ ruvi export [explore-id | latest] [--github] [--linear]   # bug files or issues
 ruvi inbox [--smtp-port 1025] [--http-port 8025]   # local test inbox
 ruvi knowledge [add "note" | list | clear]         # notes the AI agents read
 ruvi memory [add "note" | list | clear]            # what RUVI learned from past runs
+ruvi cache [clear]                # remove saved AI step replay entries (.ruvi/cache)
 ruvi quarantine [list | add <test> | remove <test> | scan]
 ruvi stats [--json]               # pass rates and flaky tests from history
 ruvi maestro <test.yaml>          # print the Maestro flow for a test
@@ -164,7 +168,7 @@ ruvi mcp                          # MCP server on stdio
 ```
 
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
-`--diagnose`, `--heal`, `--tags smoke`, `--browser chromium,firefox,webkit`,
+`--diagnose`, `--heal`, `--cache` / `--no-cache`, `--tags smoke`, `--browser chromium,firefox,webkit`,
 `--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`,
 `--update-baselines`, `--require-baselines`,
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,

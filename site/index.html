@@ -1231,7 +1231,7 @@ Check that the page shows "Thank you for your order!".</pre></div>
             <ol class="steps">
               <li><b>Load and check</b><span>The YAML parser checks every step before anything runs. Bad steps fail with the file and line.</span></li>
               <li><b>Pick a driver</b><span>Web and Electron use Playwright. Android uses Midscene over adb. iOS uses WebDriverAgent. Desktop uses Midscene’s computer engine.</span></li>
-              <li><b>Run the steps in order</b><span>A failed step takes a screenshot and stops the test. <code>--heal</code> can repair a broken click or fill selector once. AI steps are never replayed from a cache: every run calls the model and does each action for real.</span></li>
+              <li><b>Run the steps in order</b><span>A failed step takes a screenshot and stops the test. <code>--heal</code> can repair a broken click or fill selector once. With <code>cache: true</code> or <code>--cache</code>, a saved AI step replays with no model call when the test and settings match. Verify and reproduce runs always call the model.</span></li>
               <li><b>Write the report</b><span><code>runs/&lt;id&gt;/report.html</code>, <code>report.md</code>, <code>result.json</code>, and screenshots or video in <code>artifacts/</code>.</span></li>
             </ol>
           </div>

@@ -3,7 +3,30 @@
 This guide covers the features built for daily use and for AI coding agents:
 demo, failure diagnosis, traces, regression tests, fix verification, API
 testing, data-driven cases, accessibility, performance, profiles, watch mode,
-clustering, Playwright export, and baseline approval.
+clustering, Playwright export, baseline approval, and the AI replay cache.
+
+## Replay cache (no model calls)
+
+AI steps (`act`, `tap`, `input`, `assert`, `query`) call a model on every run.
+With `cache: true` in the test, or `--cache` on `ruvi run`, RUVI saves each
+successful AI step in `.ruvi/cache/` and replays it on the next run with the
+same test and settings. Replayed steps show `cached` in the CLI and report.
+
+- **Safe by default:** off unless you ask for it.
+- **Invalidates on change:** the key includes the test fingerprint (steps,
+  target, vars, browser, viewport, profile) and the step. A changed test or
+  setting calls the model again.
+- **Only AI steps:** deterministic steps always run for real.
+- **Never in checks:** dry runs, `ruvi verify`, `ruvi reproduce`, and
+  `ruvi regression create` never read or fill the cache.
+- **Clear it:** run `ruvi cache clear` after an app change, or pass
+  `--no-cache` for one run.
+
+```bash
+ruvi run tests/checkout.yaml --cache   # first run: model calls, cache filled
+ruvi run tests/checkout.yaml --cache   # same test: zero model calls
+ruvi cache clear                       # after the app changes
+```
 
 ## 1. Try the checkout demo
 

@@ -66,19 +66,67 @@ test('--heal still repairs click selectors', async () => {
   assert.equal(out.healed.to, '#new');
 });
 
-test('RUVI cache state never turns an AI step into a pass without the driver', async () => {
+test('replay cache runs a matching saved AI step without the driver', async () => {
   let acted = 0;
   const driver = fakeDriver({
     async aiAct() {
       acted++;
     },
   });
-  const cache = emptyCache();
-  // Old-style RUVI entries must be ignored: Midscene owns replay of resolved actions.
-  cache.data['old-key'] = { value: undefined, savedAt: new Date().toISOString() };
-  await executeStep(driver, parseStep({ act: 'Add the cheapest headphones to the cart' }, 0), cache, 'web', {});
+  const cache = { ...emptyCache(), scope: 'scope-a' };
+  const step = parseStep({ act: 'Add the cheapest headphones to the cart' }, 0);
+  const first = await executeStep(driver, step, cache, 'web');
   assert.equal(acted, 1);
-  assert.equal(cache.dirty, false);
+  assert.equal(first.cached, undefined);
+  assert.equal(cache.dirty, true);
+  const second = await executeStep(driver, step, cache, 'web');
+  assert.equal(acted, 1);
+  assert.equal(second.cached, true);
+});
+
+test('replay cache ignores a changed scope, a changed step, and old-style entries', async () => {
+  let acted = 0;
+  let tapped = 0;
+  const driver = fakeDriver({
+    async aiAct() {
+      acted++;
+    },
+    async aiTap() {
+      tapped++;
+    },
+  });
+  const cache = { ...emptyCache(), scope: 'scope-a' };
+  // Old-style entries without a scoped key are ignored.
+  cache.data['old-key'] = { value: undefined, savedAt: new Date().toISOString() };
+  await executeStep(driver, parseStep({ act: 'Add item' }, 0), cache, 'web');
+  assert.equal(acted, 1);
+  // A changed test fingerprint (scope) calls the driver again.
+  const changed = await executeStep(driver, parseStep({ act: 'Add item' }, 0), { ...cache, scope: 'scope-b' }, 'web');
+  assert.equal(acted, 2);
+  assert.equal(changed.cached, undefined);
+  // A different AI step kind with the same prompt does not hit the act entry.
+  await executeStep(driver, parseStep({ tap: 'Add item' }, 0), cache, 'web');
+  assert.equal(tapped, 1);
+  // Without a scope the cache never replays.
+  await executeStep(driver, parseStep({ act: 'Add item' }, 0), emptyCache(), 'web');
+  assert.equal(acted, 3);
+});
+
+test('a dry run neither reads nor fills the replay cache', async () => {
+  let acted = 0;
+  const driver = fakeDriver({
+    async aiAct() {
+      acted++;
+    },
+  });
+  const cache = { ...emptyCache(), scope: 'scope-dry' };
+  const step = parseStep({ act: 'Add item' }, 0);
+  await executeStep(driver, step, cache, 'web');
+  assert.equal(acted, 1);
+  const dry = await executeStep(driver, step, cache, 'web', { dryRun: true });
+  assert.equal(acted, 2);
+  assert.equal(dry.cached, undefined);
+  assert.equal(Object.keys(cache.data).length, 1);
 });
 
 test('visual step fails when the baseline is missing and requireBaselines is on', () => {

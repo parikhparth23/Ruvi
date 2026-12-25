@@ -541,6 +541,8 @@ export async function createRegressionFromContext(
         diagnose: opts.diagnose,
         profile: active.name,
         dryRun: opts.dryRun,
+        // Regression checks never replay AI steps from the cache.
+        cache: false,
       });
       if (!opts.dryRun) {
         const assessed = assessReproduction(ctx, run);
@@ -607,6 +609,8 @@ export async function reproduceBug(
       diagnose: opts.diagnose,
       profile: active.name,
       dryRun: opts.dryRun,
+      // Reproductions never replay AI steps from the cache.
+      cache: false,
     });
     const assessed = assessReproduction(ctx, run);
     if (!opts.dryRun) {
@@ -760,6 +764,8 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
       recordFailure: false,
       // Verification must never create a missing baseline and call that a pass.
       requireBaselines: true,
+      // Verification must rerun every step for real.
+      cache: false,
     });
     const failedStep = run.steps.find((s) => s.status === 'failed');
     const currentError = [failedStep?.error, run.error].filter(Boolean).join('\n');
@@ -930,6 +936,7 @@ export async function verifyBetween(
           dryRun: opts.dryRun,
           // Verification must not create a baseline and report success.
           requireBaselines: true,
+          cache: false,
         });
         runs.push(run);
       }

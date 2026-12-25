@@ -86,14 +86,16 @@ function startFixtureRepo(cwd) {
     'commit', '-q', '--allow-empty', '-m', 'Empty baseline');
 }
 
-test('repeated cached taps still perform both actions', async () => {
-  const cache = { data: {}, useCache: true, dirty: false };
+test('repeated cached taps run once, then replay from the cache', async () => {
+  const cache = { data: {}, useCache: true, dirty: false, scope: 'tap-scope' };
   const calls = [];
   const driver = { aiTap: async prompt => { calls.push(prompt); } };
   const step = parseStep({ tap: 'plus' }, 0);
-  await executeStep(driver, step, cache, 'web');
-  await executeStep(driver, step, cache, 'web');
-  assert.deepEqual(calls, ['plus', 'plus']);
+  const first = await executeStep(driver, step, cache, 'web');
+  const second = await executeStep(driver, step, cache, 'web');
+  assert.deepEqual(calls, ['plus']);
+  assert.equal(first.cached, undefined);
+  assert.equal(second.cached, true);
 });
 
 test('a cached dry run cannot satisfy the next non-dry run', async t => {
@@ -114,6 +116,17 @@ test('a cached dry run cannot satisfy the next non-dry run', async t => {
   assert.equal(result.status, 'passed');
   assert.deepEqual({ calls, quantity: result.queries?.quantity },
     { calls: ['act', 'tap', 'query'], quantity: 2 });
+  // The non-dry run filled the cache, so the next run replays with no driver call.
+  const replay = await runSpec(spec, { cwd });
+  assert.equal(replay.status, 'passed');
+  assert.ok(replay.steps.every((s) => s.cached === true));
+  assert.deepEqual({ calls, quantity: replay.queries?.quantity },
+    { calls: ['act', 'tap', 'query'], quantity: 2 });
+  // Verify and reproduce paths pass cache:false and must call the driver again.
+  const noReplay = await runSpec(spec, { cwd, cache: false });
+  assert.equal(noReplay.status, 'passed');
+  assert.deepEqual({ calls, quantity: noReplay.queries?.quantity },
+    { calls: ['act', 'tap', 'query', 'act', 'tap', 'query'], quantity: 2 });
 });
 
 test('a newly added invalid YAML test fails --changed', () => {

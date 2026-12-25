@@ -8,6 +8,7 @@ import { affectedTests, compareFiles, selectAffectedTests, testCandidates } from
 import { affectedTestsWithAi, type AiAffectedResult } from './core/ai-select.js';
 import { aiStatus, errorText, familyForModel, fetchOllamaModels, ollamaBase } from './core/ai.js';
 import { clusterRuns, formatClusters, loadRunResult } from './core/cluster.js';
+import { clearCache } from './core/cache.js';
 import { runDemo } from './core/demo.js';
 import { diagnoseSavedRun, formatDiagnosis } from './core/diagnose.js';
 import { engineInstallHint, findAdbPath, hasEngine, midsceneEngines } from './drivers/util.js';
@@ -348,8 +349,11 @@ async function run(args: string[]): Promise<void> {
   // --json and --junit - print only machine-readable output on stdout.
   const quiet = flags.json || flags.junit === '-';
   const note = (line: string) => (quiet ? console.error(line) : console.log(line));
-  if (flags.forceCache && !flags.noCache) {
-    note('Note: AI steps are never replayed from cache in this version.');
+  if (flags.forceCache && flags.noCache) {
+    throw new Error('Use --cache or --no-cache, not both.');
+  }
+  if (flags.forceCache && flags.dryRun) {
+    note('[dry run] The replay cache is not used in a dry run.');
   }
 
   const cwd = process.cwd();
@@ -534,6 +538,7 @@ async function run(args: string[]): Promise<void> {
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
             requireBaselines: flags.requireBaselines,
+            cache: flags.noCache ? false : flags.forceCache ? true : undefined,
             onStep: (sr) => say(stepLine(sr)),
             onLog: (line) => say(`         · ${line}`),
           });
@@ -1152,6 +1157,15 @@ function statsCmd(args: string[]): void {
   if (flaky.length > 0) console.log(`\n${flaky.length} flaky test(s) are not quarantined yet. Run: ruvi quarantine scan`);
 }
 
+function cacheCmd(args: string[]): void {
+  const cwd = process.cwd();
+  const sub = args[0] ?? 'clear';
+  if (sub !== 'clear') throw new Error('Usage: ruvi cache clear [test.yaml]');
+  const file = args[1];
+  const removed = clearCache(cwd, file ? path.resolve(cwd, file) : undefined);
+  console.log(removed > 0 ? `Removed ${removed} replay cache file(s).` : 'No replay cache to clear.');
+}
+
 function memoryCmd(args: string[]): void {
   const cwd = process.cwd();
   const sub = args[0] === 'add' || args[0] === 'list' || args[0] === 'clear' ? args.shift()! : 'list';
@@ -1590,6 +1604,7 @@ Usage:
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
   ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
+  ruvi cache [clear]                  Remove saved AI step replay entries (.ruvi/cache)
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context
   ruvi quarantine [list | add <test> | remove <test> | scan]   Skip flaky tests without blocking CI
@@ -1613,7 +1628,8 @@ Run options:
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
-  --cache, --no-cache  Accepted for old scripts; AI steps are never replayed from a cache
+  --cache          Replay saved AI steps when the test and settings match (no model call)
+  --no-cache       Never replay AI steps, even when the test sets cache: true
   --parallel N     Run up to N test files at the same time (default 1)
   --retries N      Retry a failed test up to N times
   --changed        Run only tests affected by the git diff (with --base ref)
@@ -1755,6 +1771,9 @@ async function main(): Promise<void> {
       break;
     case 'memory':
       memoryCmd(args);
+      break;
+    case 'cache':
+      cacheCmd(args);
       break;
     case 'knowledge':
       knowledgeCmd(args);
