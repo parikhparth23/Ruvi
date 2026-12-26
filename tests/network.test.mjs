@@ -6,9 +6,10 @@ import { describeStep, parseStep, stepToYaml } from '../dist/core/spec.js';
 const emptyCache = () => ({ data: {}, useCache: false, dirty: false });
 
 test('network step parses offline, reset, and object forms', () => {
-  assert.deepEqual(parseStep({ network: 'offline' }, 0), { kind: 'network', offline: true });
+  assert.deepEqual(parseStep({ network: 'offline' }, 0), { kind: 'network', preset: 'offline', offline: true });
   assert.deepEqual(parseStep({ network: 'reset' }, 0), { kind: 'network' });
   assert.deepEqual(parseStep({ network: 'online' }, 0), { kind: 'network' });
+  assert.deepEqual(parseStep({ network: 'ONLINE' }, 0), { kind: 'network' });
   assert.deepEqual(parseStep({ network: {} }, 0), { kind: 'network' });
   assert.deepEqual(
     parseStep({ network: { offline: false, latencyMs: 400, downloadKbps: 500, uploadKbps: 250 } }, 0),
@@ -45,12 +46,74 @@ test('network step sends conditions to the driver and simulates in a dry run', a
 
   const reset = parseStep({ network: 'reset' }, 0);
   const resetOut = await executeStep(driver, reset, emptyCache(), 'web');
+  assert.equal(resetOut.detail, 'network conditions reset');
   assert.deepEqual(seen[2], {});
   assert.equal(resetOut.detail, 'network conditions reset');
 
   const dry = await executeStep(driver, limited, emptyCache(), 'web', { dryRun: true });
   assert.match(dry.detail, /simulated network conditions/);
   assert.equal(seen.length, 3);
+});
+
+test('network step parses 5g, 4g, 3g, 2g, slow-3g, offline and airplane presets', () => {
+  assert.deepEqual(parseStep({ network: '5g' }, 0), { kind: 'network', preset: '5g', latencyMs: 10, downloadKbps: 20000, uploadKbps: 10000 });
+  assert.deepEqual(parseStep({ network: '4g' }, 0), { kind: 'network', preset: '4g', latencyMs: 50, downloadKbps: 10000, uploadKbps: 5000 });
+  assert.deepEqual(parseStep({ network: '3g' }, 0), { kind: 'network', preset: '3g', latencyMs: 100, downloadKbps: 1600, uploadKbps: 750 });
+  assert.deepEqual(parseStep({ network: 'slow-3g' }, 0), { kind: 'network', preset: 'slow-3g', latencyMs: 400, downloadKbps: 400, uploadKbps: 400 });
+  assert.deepEqual(parseStep({ network: '2g' }, 0), { kind: 'network', preset: '2g', latencyMs: 300, downloadKbps: 250, uploadKbps: 50 });
+  assert.deepEqual(parseStep({ network: 'airplane' }, 0), { kind: 'network', preset: 'airplane', offline: true });
+  assert.deepEqual(parseStep({ network: ' 4G ' }, 0), { kind: 'network', preset: '4g', latencyMs: 50, downloadKbps: 10000, uploadKbps: 5000 });
+
+  // Object form accepts a preset plus overrides.
+  assert.deepEqual(parseStep({ network: { preset: '4g', latencyMs: 150 } }, 0), {
+    kind: 'network',
+    preset: '4g',
+    latencyMs: 150,
+    downloadKbps: 10000,
+    uploadKbps: 5000,
+  });
+  assert.deepEqual(parseStep({ network: { preset: '4g', offline: true } }, 0), {
+    kind: 'network',
+    preset: '4g',
+    offline: true,
+  });
+  assert.deepEqual(parseStep({ network: { preset: '3g' } }, 0), {
+    kind: 'network',
+    preset: '3g',
+    latencyMs: 100,
+    downloadKbps: 1600,
+    uploadKbps: 750,
+  });
+  assert.throws(() => parseStep({ network: 'lte' }, 0), /network.*preset/);
+  assert.throws(() => parseStep({ network: { preset: 'lte' } }, 0), /network\.preset/);
+});
+
+test('network presets write back to YAML and describe themselves', () => {
+  const g4 = parseStep({ network: '4g' }, 0);
+  assert.deepEqual(stepToYaml(g4), { network: '4g' });
+  assert.match(describeStep(g4), /network: 4g \(latency 50ms, download 10000 kbps, upload 5000 kbps\)/);
+
+  const airplane = parseStep({ network: 'airplane' }, 0);
+  assert.deepEqual(stepToYaml(airplane), { network: 'airplane' });
+  assert.match(describeStep(airplane), /network: airplane \(no connection\)/);
+
+  const tuned = parseStep({ network: { preset: '4g', latencyMs: 150 } }, 0);
+  assert.deepEqual(stepToYaml(tuned), { network: { preset: '4g', latencyMs: 150 } });
+  assert.match(describeStep(tuned), /network: 4g.*latency 150ms/);
+});
+
+test('network presets send resolved conditions to the driver', async () => {
+  const seen = [];
+  const driver = { platform: 'web', async network(conditions) { seen.push(conditions); } };
+  const g3 = parseStep({ network: '3g' }, 0);
+  const out = await executeStep(driver, g3, emptyCache(), 'web');
+  assert.deepEqual(seen[0], { latencyMs: 100, downloadKbps: 1600, uploadKbps: 750 });
+  assert.match(out.detail, /network: 3g \(latency 100ms, download 1600 kbps, upload 750 kbps\)/);
+
+  const airplane = parseStep({ network: 'airplane' }, 0);
+  const airOut = await executeStep(driver, airplane, emptyCache(), 'web');
+  assert.deepEqual(seen[1], { offline: true });
+  assert.match(airOut.detail, /network: airplane \(no connection\)/);
 });
 
 test('network step gives a clear error on a platform without network support', async () => {
