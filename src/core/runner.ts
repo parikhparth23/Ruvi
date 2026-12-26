@@ -401,8 +401,10 @@ export async function executeStep(
     }
     case 'i18n': {
       if (opts.dryRun) return { detail: 'simulated internationalization check' };
-      if (platform !== 'web' && platform !== 'electron') {
-        throw new Error('The "i18n" step is only supported on "web" and "electron".');
+      if (platform === 'desktop') {
+        throw new Error(
+          'The "i18n" step is not supported on native desktop yet: the desktop driver only sees screenshots, not the screen text. Use i18n on web, Electron, Android, or iOS.',
+        );
       }
       const locale = step.locale ?? opts.locale;
       if (i18nNeedsLocale(step) && !locale) {

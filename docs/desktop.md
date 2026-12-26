@@ -181,3 +181,7 @@ as web.
 - Launching a macOS `.app` with `appPath` failed with `EACCES` before the fix
   in `src/drivers/device.ts` (`open -na` is used now). That fix is built but
   still needs a run with permissions granted.
+
+Native desktop tests also do not support the `i18n` step for the same reason:
+the driver sees no screen text. The step returns a clear error. Use `i18n` on
+web, Electron, Android, or iOS.

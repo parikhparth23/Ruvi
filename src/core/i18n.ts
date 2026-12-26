@@ -156,8 +156,10 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
   const locale = input.locale;
   const text = normalizeSpace(input.text);
 
-  if (locale) {
-    const lang = (input.lang ?? '').trim();
+  // html-lang and text-direction only run when the caller passed lang/dir.
+  // Native screen trees have no document language or direction.
+  if (locale && input.lang !== undefined) {
+    const lang = input.lang.trim();
     if (!lang) {
       issues.push({
         rule: 'html-lang',
@@ -174,8 +176,8 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
   }
 
   const wantDir = expectedDirection(input);
-  if (wantDir) {
-    const actual = (input.dir ?? '').trim().toLowerCase();
+  if (wantDir && input.dir !== undefined) {
+    const actual = input.dir.trim().toLowerCase();
     const effective = actual === 'rtl' || actual === 'ltr' ? actual : 'ltr';
     if (effective !== wantDir) {
       issues.push({

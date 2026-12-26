@@ -188,3 +188,18 @@ Tested on emulators only. A real phone was not tested.
   emulator using `deviceId`: PASS 4/4 in 36 s. See [maestro.md](maestro.md).
 - adb was found at `~/Library/Android/sdk/platform-tools/adb` without
   `ANDROID_HOME` set.
+
+## Internationalization checks on Android
+
+An `i18n` step reads the visible text from the same screen tree and checks
+untranslated keys, pseudo-locale text, and date, number and currency formats
+for the test `locale` or step `locale`:
+
+```yaml
+locale: de-DE
+steps:
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
+```
+
+The `html-lang` and `text-direction` rules need a web document, so they run on
+web and Electron only.

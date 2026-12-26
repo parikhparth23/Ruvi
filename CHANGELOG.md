@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — native i18n
+
+- The `i18n` step now runs on Android and iOS. It reads visible text from the native screen tree and runs `untranslated`, `pseudo-locale`, `date-format`, `number-format`, and `currency-format`. `html-lang` and `text-direction` stay web and Electron only. Native desktop returns a clear not-supported error. Native checks were tested with recorded tree fixtures, not on live devices.
+
 ## Unreleased — i18n for RTL, pseudo-locales and locale matrices
 
 - `i18n` step: new `text-direction` rule. RTL locales (`ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ug`, `dv`) expect `dir="rtl"`; LTR locales fail on an rtl page. Override with `direction: ltr|rtl`. New `pseudo: true` option with the `pseudo-locale` rule: passes on accented pseudo text (`Çĥéçķöûţ`) or bracket markers (`[!! ... !!]`), fails on plain English.

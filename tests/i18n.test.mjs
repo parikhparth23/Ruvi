@@ -165,8 +165,8 @@ test('i18n step needs a locale for format checks and a supported platform', asyn
   const res = await executeStep(driver, scanStep, emptyCache(), 'web');
   assert.match(res.detail, /no i18n issues found/);
   await assert.rejects(
-    executeStep({ platform: 'android' }, scanStep, emptyCache(), 'android'),
-    /"i18n" step is only supported on "web" and "electron"/,
+    executeStep({ platform: 'desktop' }, scanStep, emptyCache(), 'desktop'),
+    /not supported on native desktop/,
   );
 });
 

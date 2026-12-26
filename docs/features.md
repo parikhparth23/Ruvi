@@ -394,7 +394,26 @@ placeholders are still caught. `untranslated: false` turns that scan off.
   data on purpose.
 - Domain names, file names, and version numbers are skipped in the
   untranslated scan to avoid false alarms.
-- Web and Electron only.
+- Web, Electron, Android and iOS. Native desktop is not supported.
+
+#### Android and iOS
+
+The `i18n` step also runs on Android and iOS tests. It reads visible text from
+the native screen tree (Android: `adb shell uiautomator dump`; iOS:
+WebDriverAgent `/source?format=json`) and runs `untranslated`, `pseudo-locale`,
+`date-format`, `number-format`, and `currency-format`. The `html-lang` and
+`text-direction` rules need a document, so they run on web and Electron only.
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+locale: de-DE
+steps:
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
+```
+
+Native desktop is not supported yet: the desktop driver only sees screenshots,
 
 ### Accessibility testing
 
