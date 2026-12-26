@@ -81,7 +81,7 @@ export type Step =
       abort?: boolean;
     }
   | { kind: 'unmock'; url?: string }
-  | { kind: 'a11y'; rules?: string[] }
+  | { kind: 'a11y'; rules?: string[]; ignore?: string[]; wcag?: 'a' | 'aa'; exclude?: string[] }
   | {
       kind: 'performance';
       maxLoadMs?: number;

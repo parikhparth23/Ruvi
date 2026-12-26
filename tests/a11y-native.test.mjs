@@ -98,8 +98,8 @@ test('iOS source tree finds unlabeled buttons and images and small targets', () 
 test('android and ios a11y steps call the driver and fail with a clear list', async () => {
   const driver = {
     platform: 'android',
-    async a11yAudit(rules) {
-      assert.deepEqual(rules, ['control-label']);
+    async a11yAudit(options) {
+      assert.deepEqual(options.rules, ['control-label']);
       return [{ rule: 'control-label', severity: 'high', selector: '', message: 'Button has no accessibility label or text.' }];
     },
   };

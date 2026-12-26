@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
-import { A11Y_RULES, normalizeA11yRules } from '../dist/core/a11y.js';
+import { A11Y_RULES, normalizeA11yOptions, normalizeA11yRules, selectA11yRules } from '../dist/core/a11y.js';
 
 const CLI = path.resolve('dist/cli.js');
 
@@ -14,22 +14,89 @@ function tmpDir() {
 }
 
 const GOOD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Good page</title></head>
-<body style="background:#fff;color:#111"><main><h1>Shop</h1><h2>Cart</h2><p>Hello there</p><button>Pay</button></main></body></html>`;
+<body style="background:#fff;color:#111"><main><h1>Shop</h1><h2>Cart</h2><p>Hello there</p><button style="min-height:32px">Pay</button></main></body></html>`;
 
 const BAD = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Bad page</title></head>
 <body style="background:#fff;color:#111">
 <h1>Shop</h1>
 <h3>Cart</h3>
 <p style="background:#fff;color:#bbbbbb">Too faint to read</p>
-<div aria-hidden="true"><button>Hidden but focusable</button></div>
+<div aria-hidden="true"><button style="min-height:32px">Hidden but focusable</button></div>
 </body></html>`;
 
+const BAD2 = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>More problems</title>
+<meta name="viewport" content="width=device-width, user-scalable=no">
+</head>
+<body style="background:#fff;color:#111"><main>
+<h1>Shop</h1>
+<h2></h2>
+<a href="#a" aria-labelledby="missing-id" style="min-height:30px">Go</a>
+<div role="list"><div role="tab">No list items</div></div>
+<ul><div>Not a list item</div></ul>
+<a href="/one" style="display:inline-block;min-height:30px">Open</a>
+<a href="/two" style="display:inline-block;min-height:30px">Open</a>
+<button style="min-height:32px">Pay</button>
+<button aria-label="Close" style="width:16px;height:16px;padding:0"></button>
+<video></video>
+<div id="banner"><button></button></div>
+</main></body></html>`;
+
+const SHADOW = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shadow</title></head>
+<body style="background:#fff;color:#111"><main><h1>Shadow</h1>
+<my-card></my-card>
+<script>
+const host = document.querySelector('my-card');
+const root = host.attachShadow({ mode: 'open' });
+root.innerHTML = '<button></button>';
+</script></main></body></html>`;
+
+const INNER = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Inner</title></head>
+<body style="background:#fff;color:#111"><main><h1>Inner</h1><img src="missing.png"></main></body></html>`;
+
+const FRAME = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Frame</title></head>
+<body style="background:#fff;color:#111"><main><h1>Frame</h1><iframe title="Inner page" src="/inner.html"></iframe></main></body></html>`;
+
 test('new accessibility rules are known and unknown names are still rejected', () => {
-  for (const rule of ['heading-order', 'color-contrast', 'aria-hidden-focus', 'main-landmark']) {
+  for (const rule of [
+    'heading-order', 'color-contrast', 'aria-hidden-focus', 'main-landmark',
+    'empty-heading', 'aria-valid', 'aria-structure', 'list-structure',
+    'meta-viewport', 'target-size', 'video-captions', 'same-link-text',
+  ]) {
     assert.ok(A11Y_RULES.includes(rule), rule);
     assert.deepEqual(normalizeA11yRules([rule]), [rule]);
   }
   assert.throws(() => normalizeA11yRules(['no-such-rule']), /Unknown accessibility rule/);
+});
+
+test('a11y options parse, filter by WCAG level, ignore and exclude', () => {
+  assert.deepEqual(normalizeA11yOptions({ rules: ['image-alt'], ignore: ['heading-order'], wcag: 'AA', exclude: ['#banner'] }, 'step 1'), {
+    rules: ['image-alt'],
+    ignore: ['heading-order'],
+    wcag: 'aa',
+    exclude: ['#banner'],
+  });
+  assert.throws(() => normalizeA11yOptions({ nope: true }, 'step 1'), /unknown field "nope"/);
+  assert.throws(() => normalizeA11yOptions({ ignore: ['nope'] }, 'step 1'), /Unknown accessibility rule/);
+  assert.throws(() => normalizeA11yOptions({ wcag: 'AAA' }, 'step 1'), /must be "A" or "AA"/);
+
+  const aa = selectA11yRules({ wcag: 'aa' });
+  assert.ok(aa.includes('color-contrast'));
+  assert.ok(aa.includes('target-size'));
+  assert.ok(aa.includes('meta-viewport'));
+  assert.ok(aa.includes('image-alt'));
+  assert.ok(!aa.includes('same-link-text'));
+  assert.ok(!aa.includes('heading-order'));
+
+  const a = selectA11yRules({ wcag: 'a' });
+  assert.ok(a.includes('image-alt'));
+  assert.ok(!a.includes('target-size'));
+  assert.ok(!a.includes('meta-viewport'));
+
+  const ignored = selectA11yRules({ ignore: ['color-contrast', 'image-alt'] });
+  assert.ok(!ignored.includes('color-contrast'));
+  assert.ok(!ignored.includes('image-alt'));
+  assert.ok(ignored.includes('button-name'));
+  assert.equal(selectA11yRules({}), undefined);
 });
 
 function runCli(cwd, args) {
@@ -47,10 +114,18 @@ function runCli(cwd, args) {
   });
 }
 
-test('a11y step finds heading order, contrast, aria-hidden focus and missing main', async (t) => {
+test('a11y step finds the original rules, new rules and options', async (t) => {
+  const pages = {
+    '/good.html': GOOD,
+    '/bad.html': BAD,
+    '/bad2.html': BAD2,
+    '/shadow.html': SHADOW,
+    '/inner.html': INNER,
+    '/frame.html': FRAME,
+  };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const body = url.pathname === '/good.html' ? GOOD : url.pathname === '/bad.html' ? BAD : '';
+    const body = pages[url.pathname];
     if (!body) {
       res.writeHead(404);
       res.end('no');
@@ -64,19 +139,18 @@ test('a11y step finds heading order, contrast, aria-hidden focus and missing mai
   const base = `http://127.0.0.1:${server.address().port}`;
   const cwd = tmpDir();
   fs.mkdirSync(path.join(cwd, 'tests'), { recursive: true });
+  const write = (name, url, step) =>
+    fs.writeFileSync(
+      path.join(cwd, 'tests', name),
+      `name: ${name}\nplatform: web\ntimeoutMs: 5000\ntarget:\n  url: ${base}${url}\nsteps:\n  - ${step}\n`,
+    );
 
-  fs.writeFileSync(
-    path.join(cwd, 'tests', 'good.yaml'),
-    `name: Good a11y\nplatform: web\ntimeoutMs: 5000\ntarget:\n  url: ${base}/good.html\nsteps:\n  - a11y: {}\n`,
-  );
+  write('good.yaml', '/good.html', 'a11y: {}');
   const good = await runCli(cwd, ['run', 'tests/good.yaml', '--json']);
   assert.equal(good.status, 0, good.stdout + good.stderr);
   assert.match(JSON.parse(good.stdout).steps[0].detail, /no accessibility issues/);
 
-  fs.writeFileSync(
-    path.join(cwd, 'tests', 'bad.yaml'),
-    `name: Bad a11y\nplatform: web\ntimeoutMs: 5000\ntarget:\n  url: ${base}/bad.html\nsteps:\n  - a11y: {}\n`,
-  );
+  write('bad.yaml', '/bad.html', 'a11y: {}');
   const bad = await runCli(cwd, ['run', 'tests/bad.yaml', '--json']);
   assert.equal(bad.status, 1, bad.stdout + bad.stderr);
   const error = JSON.parse(bad.stdout).steps[0].error;
@@ -85,13 +159,52 @@ test('a11y step finds heading order, contrast, aria-hidden focus and missing mai
   assert.match(error, /aria-hidden-focus/);
   assert.match(error, /main-landmark/);
 
-  fs.writeFileSync(
-    path.join(cwd, 'tests', 'filter.yaml'),
-    `name: Filter a11y\nplatform: web\ntimeoutMs: 5000\ntarget:\n  url: ${base}/bad.html\nsteps:\n  - a11y: { rules: [heading-order] }\n`,
-  );
+  write('filter.yaml', '/bad.html', 'a11y: { rules: [heading-order] }');
   const filtered = await runCli(cwd, ['run', 'tests/filter.yaml', '--json']);
   assert.equal(filtered.status, 1);
   const filteredError = JSON.parse(filtered.stdout).steps[0].error;
   assert.match(filteredError, /heading-order/);
   assert.doesNotMatch(filteredError, /color-contrast|main-landmark|aria-hidden-focus/);
+
+  // New web rules: ARIA, lists, viewport, target size, video captions, empty heading, same link text.
+  write('new.yaml', '/bad2.html', 'a11y: { rules: [empty-heading, aria-valid, aria-structure, list-structure, meta-viewport, target-size, video-captions, same-link-text] }');
+  const more = await runCli(cwd, ['run', 'tests/new.yaml', '--json']);
+  assert.equal(more.status, 1, more.stdout + more.stderr);
+  const moreError = JSON.parse(more.stdout).steps[0].error;
+  for (const rule of ['empty-heading', 'aria-valid', 'aria-structure', 'list-structure', 'meta-viewport', 'target-size', 'video-captions', 'same-link-text']) {
+    assert.match(moreError, new RegExp(rule), rule);
+  }
+
+  // WCAG level A keeps level A rules and drops AA and best-practice rules.
+  write('wcagA.yaml', '/bad2.html', 'a11y: { wcag: A }');
+  const levelA = await runCli(cwd, ['run', 'tests/wcagA.yaml', '--json']);
+  assert.equal(levelA.status, 1);
+  const levelAError = JSON.parse(levelA.stdout).steps[0].error;
+  assert.match(levelAError, /aria-valid/);
+  assert.doesNotMatch(levelAError, /meta-viewport|target-size|same-link-text|empty-heading/);
+
+  // Ignore removes rules.
+  write('ignore.yaml', '/bad2.html', 'a11y: { rules: [target-size, meta-viewport], ignore: [target-size] }');
+  const ignored = await runCli(cwd, ['run', 'tests/ignore.yaml', '--json']);
+  assert.equal(ignored.status, 1);
+  const ignoredError = JSON.parse(ignored.stdout).steps[0].error;
+  assert.match(ignoredError, /meta-viewport/);
+  assert.doesNotMatch(ignoredError, /target-size/);
+
+  // Exclude skips a part of the page.
+  write('exclude.yaml', '/bad2.html', 'a11y: { rules: [button-name], exclude: ["#banner"] }');
+  const excluded = await runCli(cwd, ['run', 'tests/exclude.yaml', '--json']);
+  assert.equal(excluded.status, 0, excluded.stdout + excluded.stderr);
+
+  // Open shadow DOM is checked.
+  write('shadow.yaml', '/shadow.html', 'a11y: { rules: [button-name] }');
+  const shadow = await runCli(cwd, ['run', 'tests/shadow.yaml', '--json']);
+  assert.equal(shadow.status, 1, shadow.stdout + shadow.stderr);
+  assert.match(JSON.parse(shadow.stdout).steps[0].error, /button-name/);
+
+  // Frames are checked too.
+  write('frame.yaml', '/frame.html', 'a11y: { rules: [image-alt] }');
+  const frame = await runCli(cwd, ['run', 'tests/frame.yaml', '--json']);
+  assert.equal(frame.status, 1, frame.stdout + frame.stderr);
+  assert.match(JSON.parse(frame.stdout).steps[0].error, /image-alt/);
 });

@@ -394,7 +394,12 @@ export async function executeStep(
     }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
-      const issues = await required(driver, 'a11yAudit', 'a11y', platform).call(driver, step.rules);
+      const issues = await required(driver, 'a11yAudit', 'a11y', platform).call(driver, {
+        rules: step.rules,
+        ignore: step.ignore,
+        wcag: step.wcag,
+        exclude: step.exclude,
+      });
       if (issues.length > 0) {
         throw new Error(
           `Accessibility check found ${issues.length} issue(s):\n${formatA11yIssues(issues)}`,

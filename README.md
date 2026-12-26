@@ -207,7 +207,7 @@ steps:
   - request: { method: GET, url: /api/cart, expectStatus: 200, expectJson: { items: 1 }, save: cart }
   - mock: { url: /api/pay, status: 500, json: { ok: false } }
   - unmock: all
-  - a11y: {}
+  - a11y: {}                     # options: rules, ignore, wcag: A|AA, exclude
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in
   - email: { name: otp, subject: "code", regex: "([0-9]{6})" }

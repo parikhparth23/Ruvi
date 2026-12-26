@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { A11yIssue } from '../core/a11y.js';
+import { selectA11yRules, type A11yIssue, type A11yOptions } from '../core/a11y.js';
 import { auditNativeTree, filterNativeIssues, parseAndroidUiXml, parseIosSource } from '../core/a11y-native.js';
 import type { Platform, TargetConfig } from '../core/types.js';
 import type { Driver, DriverContext } from './base.js';
@@ -200,7 +200,7 @@ export class DeviceDriver implements Driver {
    * Accessibility checks from the native screen tree.
    * Android: `uiautomator dump` over adb. iOS: WebDriverAgent `/source?format=json`.
    */
-  async a11yAudit(rules?: string[]): Promise<A11yIssue[]> {
+  async a11yAudit(options?: A11yOptions): Promise<A11yIssue[]> {
     if (this.platform === 'android') {
       const adb = this.adbPath ?? findAdbPath() ?? 'adb';
       const base = this.deviceId ? ['-s', this.deviceId] : [];
@@ -211,7 +211,7 @@ export class DeviceDriver implements Driver {
       if (nodes.length === 0) {
         throw new Error('The Android accessibility tree is empty. Make sure a screen is open on the device, then run again.');
       }
-      return filterNativeIssues(auditNativeTree('android', nodes), rules);
+      return filterNativeIssues(auditNativeTree('android', nodes), selectA11yRules(options));
     }
     if (this.platform === 'ios') {
       const host = this.wdaHost ?? '127.0.0.1';
@@ -232,7 +232,7 @@ export class DeviceDriver implements Driver {
       if (nodes.length === 0) {
         throw new Error('The iOS accessibility tree is empty. Make sure a screen is open in the simulator, then run again.');
       }
-      return filterNativeIssues(auditNativeTree('ios', nodes), rules);
+      return filterNativeIssues(auditNativeTree('ios', nodes), selectA11yRules(options));
     }
     throw new Error(
       'The "a11y" step is not supported on native desktop yet: the desktop driver only sees screenshots, not an accessibility tree. Use a11y on web, Electron, Android, or iOS. On desktop, use an AI assert step for specific checks.',
