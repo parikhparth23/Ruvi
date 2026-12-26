@@ -229,6 +229,7 @@ interface RunFlags {
   json: boolean;
   video: boolean;
   heal: boolean;
+  visualNote: boolean;
   updateBaselines: boolean;
   requireBaselines: boolean;
   changed: boolean;
@@ -297,6 +298,7 @@ async function run(args: string[]): Promise<void> {
     json: takeFlag(args, '--json'),
     video: takeFlag(args, '--video'),
     heal: takeFlag(args, '--heal'),
+    visualNote: !takeFlag(args, '--no-visual-note'),
     updateBaselines: takeFlag(args, '--update-baselines'),
     requireBaselines: takeFlag(args, '--require-baselines'),
     changed: takeFlag(args, '--changed'),
@@ -533,7 +535,7 @@ async function run(args: string[]): Promise<void> {
             ...(variant.viewport ? { viewport: variant.viewport } : {}),
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
-            requireBaselines: flags.requireBaselines,
+            visualNote: flags.visualNote,            requireBaselines: flags.requireBaselines,
             onStep: (sr) => say(stepLine(sr)),
             onLog: (line) => say(`         · ${line}`),
           });
@@ -1613,6 +1615,7 @@ Run options:
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
+  --no-visual-note Turn off the AI note that describes what changed on a visual mismatch
   --cache, --no-cache  Accepted for old scripts; AI steps are never replayed from a cache
   --parallel N     Run up to N test files at the same time (default 1)
   --retries N      Retry a failed test up to N times

@@ -181,6 +181,13 @@ the project folder. This folder is not gitignored, so commit it to share
 baselines with other machines and CI. With `--require-baselines`, a missing
 baseline fails the step instead of saving a new one; use this in CI.
 
+When a visual step fails and an AI model is configured, RUVI sends the
+baseline image and the current screenshot to the model and adds one or two
+plain sentences to the failure: `What changed: The pay button moved down and
+is blue now.` The note explains the mismatch; it never makes a failed step
+pass. With a local Ollama model the two images stay on your machine. Turn it
+off with `--no-visual-note`.
+
 Later runs compare pixels with `pixelmatch`. A mismatch fails the step and
 writes `artifacts/step-NN-diff.png` (red = changed pixels). The default
 threshold is 0.1%. `--update-baselines` accepts the current screen as the new

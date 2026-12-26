@@ -18,7 +18,8 @@ import { renderReportHtml, renderRunMarkdown } from './report.js';
 import { activateProfile, applyProfile } from './profiles.js';
 import { describeStep, expandSpecCases, loadSpec } from './spec.js';
 import { resolveStepVars, varText } from './vars.js';
-import { compareVisual, savePendingVisual, type VisualContext } from './visual.js';
+import { baselineFile, compareVisual, savePendingVisual, type VisualContext } from './visual.js';
+import { describeVisualChange } from './visual-note.js';
 import type { BrowserName, HealInfo, Platform, RunResult, Step, StepResult, TestSpec, ViewportConfig } from './types.js';
 
 export { describeStep };
@@ -56,6 +57,8 @@ export interface RunOptions {
   video?: boolean;
   /** On web and Electron, ask the AI model for a new selector when a selector step fails. */
   heal?: boolean;
+  /** Ask the configured AI model to describe what changed on a visual mismatch. Default true. */
+  visualNote?: boolean;
   /** Browser override for web tests. */
   browser?: BrowserName;
   /** Viewport override for web and Electron tests. */
@@ -153,6 +156,8 @@ export async function executeStep(
     runStartedAt?: number;
     /** Base URL for relative `request` steps. */
     baseUrl?: string;
+    /** Optional AI note that describes a visual mismatch (baseline, current). */
+    visualNote?: (baseline: Buffer, current: Buffer) => Promise<string | undefined>;
   } = {},
 ): Promise<StepOutcome> {
   // Fill {{name}} values captured by earlier query / email / sms steps.
@@ -291,6 +296,19 @@ export async function executeStep(
           err.message += `\nPending baseline approval: ${pending.id}`;
         } catch {
           // pending approval is best-effort
+        }
+        // An AI note explains what changed in plain words. It is best-effort
+        // and never changes the failed result.
+        if (opts.visualNote) {
+          try {
+            const baselineBuf = fs.readFileSync(baselineFile(visual.spec.file, step.name, visual.cwd));
+            if (baselineBuf.length > 0 && baselineBuf.length + shot.length < 8_000_000) {
+              const note = await opts.visualNote(baselineBuf, shot);
+              if (note) err.message += `\nWhat changed: ${note}`;
+            }
+          } catch {
+            // the change note is optional
+          }
         }
         throw err;
       }
@@ -636,6 +654,10 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
           redactor,
           runStartedAt: startedAt.getTime(),
           baseUrl,
+          visualNote:
+            opts.visualNote === false
+              ? undefined
+              : (baseline, current) => describeVisualChange(baseline, current, { cwd }),
         });
         // Captured values marked secret (query / email / sms) are hidden from now on.
         if (hasSecret(plan.step) && outcome.value !== undefined) {
