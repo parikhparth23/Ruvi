@@ -7,6 +7,7 @@ import { errorMessage, sleep } from '../drivers/util.js';
 import { createAiUsageSession, runWithAiUsage, summarizeAiUsage, type UsageCollector } from './ai.js';
 import { formatA11yIssues } from './a11y.js';
 import type { CacheData } from './cache.js';
+import { describeNetwork, networkParts } from './network.js';
 import { diagnoseRun } from './diagnose.js';
 import { recordHistory } from './health.js';
 import { runMaestro } from './maestro.js';
@@ -391,6 +392,18 @@ export async function executeStep(
       if (opts.dryRun) return { detail: 'simulated network mock removal' };
       await required(driver, 'unmock', 'unmock', platform).call(driver, step.url);
       return { detail: step.url ? 'network mock removed' : 'all network mocks removed' };
+    }
+    case 'network': {
+      if (opts.dryRun) return { detail: 'simulated network conditions' };
+      await required(driver, 'network', 'network', platform).call(driver, {
+        ...(step.offline !== undefined ? { offline: step.offline } : {}),
+        ...(step.latencyMs !== undefined ? { latencyMs: step.latencyMs } : {}),
+        ...(step.downloadKbps !== undefined ? { downloadKbps: step.downloadKbps } : {}),
+        ...(step.uploadKbps !== undefined ? { uploadKbps: step.uploadKbps } : {}),
+      });
+      const parts = networkParts(step);
+      if (!step.preset && parts.length === 0) return { detail: 'network conditions reset' };
+      return { detail: describeNetwork(step, step.preset) };
     }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };

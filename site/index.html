@@ -1086,7 +1086,7 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <dt>Data, browsers and profiles</dt>
               <dd><code>cases</code> runs one test per data row, and <code>before</code>/<code>after</code> hooks always clean up. Test the matrix with <code>--browser chromium,firefox,webkit</code> and <code>--viewport</code> or <code>--viewports desktop,tablet,phone</code>. Named profiles in <code>.ruvi/config.yaml</code> switch target, env, vars and timeout with <code>--profile</code>.</dd>
               <dt>API, mocks and checks</dt>
-              <dd>Call HTTP APIs with <code>request</code>, save values for later steps, and fake or delay requests with <code>mock</code>/<code>unmock</code>. <code>performance</code> checks timing and transfer limits. <code>a11y</code> catches lang, title, alt, label, button name and duplicate id issues.</dd>
+              <dd>Call HTTP APIs with <code>request</code>, save values for later steps, and fake or delay requests with <code>mock</code>/<code>unmock</code>. <code>network</code> simulates offline, airplane mode, and 5G, 4G, fast or slow Wi-Fi, 3G, slow-3G or 2G presets, or custom latency and speed limits (limits on Chromium). <code>performance</code> checks timing and transfer limits. <code>a11y</code> catches lang, title, alt, label, button name and duplicate id issues.</dd>
               <dt>Test generation</dt>
               <dd>Point <code>ruvi generate &lt;url&gt; --brief "…"</code> at a page and a short brief. It writes the YAML test for you.</dd>
               <dt>Flow recording</dt>

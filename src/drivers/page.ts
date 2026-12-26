@@ -6,7 +6,7 @@ import { knowledgeSection } from '../core/knowledge.js';
 import { memorySection } from '../core/memory.js';
 import { readPerformance, type PerformanceMetrics } from '../core/performance.js';
 import type { AppSnapshot, HealInfo, Platform, TargetConfig, VisualClip } from '../core/types.js';
-import type { Driver, DriverContext, MockRule } from './base.js';
+import type { Driver, DriverContext, MockRule, NetworkConditions } from './base.js';
 import { errorMessage, loadMidscene, resolveExistingPath, resolveTargetUrl } from './util.js';
 
 type Playwright = typeof import('playwright');
@@ -33,6 +33,7 @@ export class PageDriver implements Driver {
   private ctx!: DriverContext;
   private traceStarted = false;
   private mocks: Array<{ pattern: RegExp; handler: (route: import('playwright').Route) => Promise<void> }> = [];
+  private cdp?: import('playwright').CDPSession;
 
   constructor(platform: 'web' | 'electron') {
     this.platform = platform;
@@ -392,6 +393,42 @@ Choose the candidate that best matches what the old selector or the page should 
       }
     }
     this.mocks = keep;
+  }
+
+  async network(conditions: NetworkConditions): Promise<void> {
+    const context = this.context;
+    if (!context) throw new Error('The browser context is not open.');
+    const offline = !!conditions.offline;
+    const latency = conditions.latencyMs ?? 0;
+    const down = conditions.downloadKbps;
+    const up = conditions.uploadKbps;
+    const hasLimits = latency > 0 || down !== undefined || up !== undefined;
+
+    // Chromium supports latency and speed limits through CDP. Reset old CDP
+    // emulation first so context.setOffline does not fight with it.
+    if (!hasLimits) {
+      if (this.cdp) {
+        await this.cdp
+          .send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+          .catch(() => undefined);
+        return;
+      }
+      await context.setOffline(offline);
+      return;
+    }
+
+    if (this.platform !== 'web' || (this.ctx.browser && this.ctx.browser !== 'chromium')) {
+      throw new Error('Network latency and speed limits are only supported on chromium web tests. Use offline: true for other browsers.');
+    }
+    if (!this.cdp) this.cdp = await context.newCDPSession(this.needPage());
+    await this.cdp.send('Network.enable');
+    await this.cdp.send('Network.emulateNetworkConditions', {
+      offline,
+      latency,
+      // CDP uses bytes per second; -1 turns a limit off.
+      downloadThroughput: down === undefined ? -1 : Math.max(1, Math.round((down * 1024) / 8)),
+      uploadThroughput: up === undefined ? -1 : Math.max(1, Math.round((up * 1024) / 8)),
+    });
   }
 
   async a11yAudit(rules?: string[]): Promise<A11yIssue[]> {

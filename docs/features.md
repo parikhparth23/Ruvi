@@ -306,12 +306,55 @@ steps:
   - expectText: "Payment failed"
   - unmock: /api/pay        # remove one mock
   - unmock: all             # remove all mocks (or: - unmock:)
+
+  # Network conditions (web and Electron)
+  - network: 5g                                   # preset: 10 ms, 20 Mbps down, 10 Mbps up
+  - network: 4g                                   # preset: 50 ms, 10 Mbps down, 5 Mbps up
+  - network: fast-wifi                            # preset: 10 ms, 30 Mbps down, 15 Mbps up
+  - network: 3g                                   # preset: 100 ms, 1.6 Mbps down, 750 kbps up
+  - network: slow-wifi                            # preset: 200 ms, 1 Mbps down, 500 kbps up
+  - network: slow-3g                              # preset: 400 ms, 400 kbps down and up
+  - network: 2g                                   # preset: 300 ms, 250 kbps down, 50 kbps up
+  - network: offline                              # no connection (all browsers)
+  - network: airplane                             # airplane mode: no connection (all browsers)
+  - network: { latencyMs: 400 }                   # add 400 ms to every request (chromium)
+  - network: { downloadKbps: 500, uploadKbps: 250 }   # slow connection (chromium)
+  - network: { offline: false, latencyMs: 0 }     # back online with no limits
+  - network: reset                                # clear everything (same as online)
 ```
 
 `url` is a case-insensitive substring/regex pattern with `*` wildcards.
 Mocks apply to browser requests on web and Electron (Playwright routing).
 `delayMs` delays the response; `abort: true` fails the request like a network
 error. `unmock` removes mocks.
+
+`network` changes the real network of the browser page. Use `offline`,
+`airplane`, or `{ offline: true }` to test offline states and error messages.
+`latencyMs`, `downloadKbps`, and `uploadKbps` make the page slow so you can
+test loading states, timeouts, and retries.
+
+Presets for common connections:
+
+| Preset | Latency | Download | Upload |
+| --- | --- | --- | --- |
+| `5g` | 10 ms | 20000 kbps | 10000 kbps |
+| `4g` | 50 ms | 10000 kbps | 5000 kbps |
+| `fast-wifi` | 10 ms | 30000 kbps | 15000 kbps |
+| `3g` | 100 ms | 1600 kbps | 750 kbps |
+| `slow-wifi` | 200 ms | 1000 kbps | 500 kbps |
+| `slow-3g` | 400 ms | 400 kbps | 400 kbps |
+| `2g` | 300 ms | 250 kbps | 50 kbps |
+| `offline` | no connection | - | - |
+| `airplane` | no connection (airplane mode) | - | - |
+
+Combine a preset with changes in the object form, for example
+`network: { preset: 4g, latencyMs: 150 }`. `offline: true` in the object form
+wins over preset limits and disables the connection.
+
+Latency and speed limits use Chromium's network emulation, so they work on
+`chromium` web tests only. `offline` and `airplane` work in Chromium, Firefox,
+and WebKit, and in Electron. Send `network: reset` (or `online: true`) before
+the next test step that needs a normal connection.
 
 ### Accessibility testing
 
