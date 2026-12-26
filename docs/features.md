@@ -344,6 +344,35 @@ Deeper checks added in v0.8:
 
 Limit a run to one rule with `a11y: { rules: [color-contrast] }`.
 
+#### Android and iOS
+
+The `a11y` step also runs on Android and iOS tests. It reads the native screen
+tree, not pixels:
+
+- **Android**: `adb shell uiautomator dump` -> `control-label`, `image-alt`,
+  `touch-target` (48x48 px minimum), `duplicate-id`.
+- **iOS**: WebDriverAgent `/source?format=json` -> `control-label`, `image-alt`,
+  `touch-target` (44x44 px minimum).
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+steps:
+  - a11y: {}
+  - a11y: { rules: [control-label, touch-target] }
+```
+
+Native checks need a running emulator or simulator (Android: adb and an open
+screen; iOS: WebDriverAgent on port 8100). They have no color-contrast check
+because the screen tree has no text or background colors. The Android and iOS
+checks were tested with recorded tree fixtures, not on a live emulator or
+simulator.
+
+**Native desktop**: not supported yet. The desktop driver only sees
+screenshots, so `a11y` returns a clear error there. Use an AI `assert` step for
+a specific desktop check.
+
 ### Performance checks
 
 ```yaml

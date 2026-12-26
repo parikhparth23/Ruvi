@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — accessibility checks on Android and iOS
+
+- The `a11y` step now runs on Android (`adb shell uiautomator dump`) and iOS (WebDriverAgent `/source?format=json`). New native rules: `control-label`, `image-alt`, `touch-target` (48 px Android, 44 px iOS), and `duplicate-id` (Android). Native desktop returns a clear not-supported error because the desktop driver only sees screenshots. Native checks were tested with recorded tree fixtures only, not on live devices.
+
 ## Unreleased — deeper accessibility checks
 
 - Added four built-in `a11y` rules: `heading-order` (skipped heading levels), `color-contrast` (text below WCAG AA contrast, using the nearest opaque background), `aria-hidden-focus` (focusable content inside `aria-hidden="true"`), and `main-landmark` (no `<main>` or `role="main"`). Use `a11y: { rules: [...] }` to run only some rules.

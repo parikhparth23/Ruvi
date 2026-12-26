@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { NATIVE_A11Y_RULES } from './a11y-native.js';
 
 export type A11ySeverity = 'high' | 'medium' | 'low';
 
@@ -28,12 +29,12 @@ export interface A11yIssue {
 /** Reject unknown rule names instead of silently running an empty filter. */
 export function normalizeA11yRules(rules?: string[]): string[] | undefined {
   if (!rules || rules.length === 0) return undefined;
-  const known = new Set<string>(A11Y_RULES);
+  const known = new Set<string>([...A11Y_RULES, ...NATIVE_A11Y_RULES]);
   const out: string[] = [];
   for (const raw of rules) {
     const rule = String(raw).trim().toLowerCase();
     if (!known.has(rule)) {
-      throw new Error(`Unknown accessibility rule "${raw}". Known rules: ${A11Y_RULES.join(', ')}.`);
+      throw new Error(`Unknown accessibility rule "${raw}". Known rules: ${[...A11Y_RULES, ...NATIVE_A11Y_RULES].join(', ')}.`);
     }
     if (!out.includes(rule)) out.push(rule);
   }

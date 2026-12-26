@@ -394,9 +394,6 @@ export async function executeStep(
     }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
-      if (platform !== 'web' && platform !== 'electron') {
-        throw new Error('The "a11y" step is only supported on "web" and "electron".');
-      }
       const issues = await required(driver, 'a11yAudit', 'a11y', platform).call(driver, step.rules);
       if (issues.length > 0) {
         throw new Error(

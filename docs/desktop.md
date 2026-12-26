@@ -12,6 +12,12 @@ Screen Recording permission is granted (see the tested status below).
 
 ## Native desktop apps
 
+Native desktop tests do not support the `a11y` step: the desktop driver only
+sees screenshots, not an accessibility tree. The step returns a clear error.
+For a desktop check, use the `a11y` step on web, Electron, Android, or iOS, or
+write an AI `assert` step (for example "Check that the Save button has a text
+label").
+
 ### What you need
 
 - A desktop session with a screen (not a headless server)
