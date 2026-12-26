@@ -212,7 +212,7 @@ Replace `ruvi` with `node dist/cli.js` when you have not linked the command.
 | `--heal` | Ask the model to repair failed `click`/`fill`/`select`/`upload` selectors (web and Electron) |
 | `--update-baselines` | Replace visual baselines with current screenshots |
 | `--require-baselines` | Fail a `visual` step when no baseline exists (do not save a new one) |
-| `--cache` / `--no-cache` | Accepted for old scripts; AI steps are never cached |
+| `--cache` / `--no-cache` | Replay saved AI steps when the test and settings match (`--no-cache` turns it off, even with `cache: true`) |
 | `--parallel N` | Run up to N test files at the same time |
 | `--retries N` | Retry a failed test up to N times |
 | `--changed [--ai]` | Run only tests affected by the git diff |
