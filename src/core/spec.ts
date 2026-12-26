@@ -9,6 +9,32 @@ export const PLATFORMS: Platform[] = ['web', 'android', 'ios', 'desktop', 'elect
 export const ENGINES: Engine[] = ['playwright', 'midscene', 'maestro'];
 export const BROWSERS: BrowserName[] = ['chromium', 'firefox', 'webkit'];
 
+/** Canonical browser locale tag, for example "de-DE". */
+export function normalizeLocale(raw: unknown, where: string): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error(`${where} needs a locale such as "de-DE".`);
+  }
+  try {
+    const list = Intl.getCanonicalLocales(raw.trim());
+    if (!list[0]) throw new Error('empty locale');
+    return list[0];
+  } catch {
+    throw new Error(`${where} is not a valid locale: "${String(raw)}". Use a tag like "de-DE" or "fr-CA".`);
+  }
+}
+
+/** Canonical IANA time zone name, for example "Europe/Berlin". */
+export function normalizeTimezone(raw: unknown, where: string): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new Error(`${where} needs a time zone such as "Europe/Berlin".`);
+  }
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: raw.trim() }).resolvedOptions().timeZone;
+  } catch {
+    throw new Error(`${where} is not a valid time zone: "${String(raw)}". Use an IANA name like "Europe/Berlin" or "America/New_York".`);
+  }
+}
+
 export const STEP_NAMES = [
   'goto',
   'launch',
@@ -697,7 +723,7 @@ const YAML_KEYS = new Set([
   'steps', 'name', 'platform', 'target', 'url', 'engine', 'timeoutms', 'cache', 'vars',
   'prompt', 'secret', 'viewport', 'mask', 'clip', 'threshold', 'deviceid', 'appid',
   'bundleid', 'wdahost', 'wdaport', 'apppath', 'executable', 'args', 'displayid', 'headless',
-  'tags', 'cases', 'casename', 'browser', 'before', 'after', 'setup', 'cleanup',
+  'tags', 'cases', 'casename', 'browser', 'locale', 'timezone', 'before', 'after', 'setup', 'cleanup',
   'method', 'headers', 'body', 'json', 'save', 'expectstatus', 'expectbody', 'expectjson',
   'status', 'delayms', 'abort', 'rules', 'maxloadms', 'maxdomcontentloadedms',
   'maxdurationms', 'maxrequests', 'maxtransferbytes',
@@ -878,6 +904,15 @@ export function parseSpec(text: string, file: string): TestSpec {
       throw new Error(`${file}: Electron tests only support browser "chromium".`);
     }
     spec.browser = root.browser as BrowserName;
+  }
+
+  if (root.locale !== undefined) {
+    if (platform !== 'web') throw new Error(`${file}: "locale" is only for platform web.`);
+    spec.locale = normalizeLocale(root.locale, `${file}: locale`);
+  }
+  if (root.timezone !== undefined) {
+    if (platform !== 'web') throw new Error(`${file}: "timezone" is only for platform web.`);
+    spec.timezone = normalizeTimezone(root.timezone, `${file}: timezone`);
   }
 
   if (root.tags !== undefined) {

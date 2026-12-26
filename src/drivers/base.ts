@@ -10,6 +10,10 @@ export interface DriverContext {
   video?: boolean;
   /** Browser for web runs. Default chromium. */
   browser?: BrowserName;
+  /** Browser language for web runs, for example "de-DE". */
+  locale?: string;
+  /** Browser time zone for web runs, for example "Europe/Berlin". */
+  timezoneId?: string;
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   onLog: (line: string) => void;
