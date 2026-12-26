@@ -154,7 +154,8 @@ ruvi affected [--base ref] [--ai] [--json]   # tests touched by the git diff
 ruvi export [explore-id | latest] [--github] [--linear]   # bug files or issues
 ruvi inbox [--smtp-port 1025] [--http-port 8025]   # local test inbox
 ruvi knowledge [add "note" | list | clear]         # notes the AI agents read
-ruvi memory [add "note" | list | clear]            # what RUVI learned from past runs
+ruvi memory [add "note" | list | forget <id|text> | clear]   # what RUVI learned from past runs
+ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   # write fake test data (.ruvi/data.json)
 ruvi quarantine [list | add <test> | remove <test> | scan]
 ruvi stats [--json]               # pass rates and flaky tests from history
 ruvi maestro <test.yaml>          # print the Maestro flow for a test
@@ -234,6 +235,30 @@ it in reports, history, and run memory. More steps and platform targets:
 [docs/web.md](docs/web.md), [docs/android.md](docs/android.md),
 [docs/ios.md](docs/ios.md), [docs/desktop.md](docs/desktop.md), and
 [docs/features.md](docs/features.md).
+
+### Fake test data
+
+Run `ruvi data` to write fake users, products, and orders to `.ruvi/data.json`.
+Every test can then use the values as template variables:
+
+```yaml
+steps:
+  - fill: { selector: "#email", value: "{{user1.email}}" }
+  - fill: { selector: "#password", value: "{{user1.password}}", secret: true }
+  - fill: { selector: "#coupon", value: "{{order1.id}}" }
+  - expectText: "{{product1.name}}"
+```
+
+```bash
+ruvi data --users 3 --products 5 --orders 2 --seed 7 --currency EUR
+```
+
+- `ruvi data` needs no model and no internet. Values are deterministic for a
+  seed, so a run is repeatable.
+- Values in the test file's own `vars` win over data values.
+- `--out file` writes to another folder. `--json` prints the full data.
+- The values are fake (`@example.test` emails). Do not use them on a live
+  system.
 
 ### Plain-English tests
 

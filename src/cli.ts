@@ -8,6 +8,7 @@ import { affectedTests, compareFiles, selectAffectedTests, testCandidates } from
 import { affectedTestsWithAi, type AiAffectedResult } from './core/ai-select.js';
 import { aiStatus, errorText, familyForModel, fetchOllamaModels, ollamaBase } from './core/ai.js';
 import { clusterRuns, formatClusters, loadRunResult } from './core/cluster.js';
+import { dataFile, generateFakeData, writeData } from './core/data.js';
 import { runDemo } from './core/demo.js';
 import { diagnoseSavedRun, formatDiagnosis } from './core/diagnose.js';
 import { engineInstallHint, findAdbPath, hasEngine, midsceneEngines } from './drivers/util.js';
@@ -1152,6 +1153,53 @@ function statsCmd(args: string[]): void {
   if (flaky.length > 0) console.log(`\n${flaky.length} flaky test(s) are not quarantined yet. Run: ruvi quarantine scan`);
 }
 
+function dataCmd(args: string[]): void {
+  const cwd = process.cwd();
+  const count = (name: string): number => {
+    const raw = takeOption(args, name);
+    if (raw === undefined) return 1;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0 || value > 1000) {
+      throw new Error(`${name} needs a whole number from 0 to 1000.`);
+    }
+    return value;
+  };
+  const users = count('--users');
+  const products = count('--products');
+  const orders = count('--orders');
+  if (users + products + orders === 0) throw new Error('Ask for at least one user, product, or order.');
+  const seedRaw = takeOption(args, '--seed');
+  let seed: number | undefined;
+  if (seedRaw !== undefined) {
+    const value = Number(seedRaw);
+    if (!Number.isInteger(value) || value < 0) throw new Error('--seed needs a whole number (0 or more).');
+    seed = value;
+  }
+  const currency = (takeOption(args, '--currency') ?? 'USD').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error('--currency needs a 3-letter code such as USD or EUR.');
+  const json = takeFlag(args, '--json');
+  const out = path.resolve(cwd, takeOption(args, '--out') ?? dataFile(cwd));
+  const data = generateFakeData({ users, products, orders, seed, currency });
+  const saved = writeData(out, data);
+  if (json) {
+    console.log(JSON.stringify(saved, null, 2));
+    return;
+  }
+  const rel = path.relative(cwd, out) || out;
+  console.log(`Wrote fake data to ${rel}: ${data.users.length} user(s), ${data.products.length} product(s), ${data.orders.length} order(s) (seed ${data.seed}).`);
+  if (data.users[0]) {
+    const u = data.users[0];
+    console.log(`  user1:    {{user1.name}} = ${u.name}, {{user1.email}} = ${u.email}, {{user1.password}} = ${u.password}`);
+  }
+  if (data.products[0]) {
+    console.log(`  product1: {{product1.name}} = ${data.products[0].name}, {{product1.sku}} = ${data.products[0].sku}, {{product1.price}} = ${data.products[0].price}`);
+  }
+  if (data.orders[0]) {
+    console.log(`  order1:   {{order1.id}} = ${data.orders[0].id}, {{order1.total}} = ${data.orders[0].total}, {{order1.status}} = ${data.orders[0].status}`);
+  }
+  console.log('Use them in any test step as {{user1.email}}. Values in the test file itself win over these.');
+}
+
 function memoryCmd(args: string[]): void {
   const cwd = process.cwd();
   const sub = args[0] === 'add' || args[0] === 'list' || args[0] === 'clear' ? args.shift()! : 'list';
@@ -1589,7 +1637,8 @@ Usage:
   ruvi record <url> [options]         Record clicks and typing into a YAML test
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
-  ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
+  ruvi memory [list | add "note" | forget <id|text> | clear]   What RUVI learned from past runs
+  ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   Write fake test data (.ruvi/data.json)
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context
   ruvi quarantine [list | add <test> | remove <test> | scan]   Skip flaky tests without blocking CI
@@ -1755,6 +1804,9 @@ async function main(): Promise<void> {
       break;
     case 'memory':
       memoryCmd(args);
+      break;
+    case 'data':
+      dataCmd(args);
       break;
     case 'knowledge':
       knowledgeCmd(args);

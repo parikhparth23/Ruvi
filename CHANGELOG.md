@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — fake test data
+
+- New `ruvi data` command writes fake users, products, and orders to `.ruvi/data.json` (`--users`, `--products`, `--orders`, `--seed`, `--currency`, `--out`, `--json`). Tests load the flat `vars` automatically, so steps can use `{{user1.email}}`, `{{product1.price}}`, `{{order1.id}}`, and more. Values are deterministic for a seed and test `vars` win.
+
 ## Unreleased — release-review correctness fixes
 
 - Fixed dashboard startup and added a report link for each case. The dashboard and MCP now honor `RUVI_PROFILE`.

@@ -1092,7 +1092,7 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <dt>Flow recording</dt>
               <dd>Click through the flow once. <code>ruvi record &lt;url&gt;</code> turns your clicks, typing, selects, uploads, and drags in a real browser into a test.</dd>
               <dt>Modules and variables</dt>
-              <dd>Write a sign-in flow once, reuse it with <code>use: sign-in</code>, and pass values between steps with <code>{{name}}</code>.</dd>
+              <dd>Write a sign-in flow once, reuse it with <code>use: sign-in</code>, and pass values between steps with <code>{{name}}</code>. <code>ruvi data</code> fills <code>{{user1.email}}</code>, <code>{{product1.sku}}</code>, and <code>{{order1.id}}</code> with fake test data.</dd>
             </dl>
           </div>
           <div class="feat-col">
@@ -1193,6 +1193,7 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <tr><td>ruvi inbox</td><td>Starts the local inbox for <code>email</code> and <code>sms</code> one-time-code steps. MailSlurp, IMAP, and Twilio can replace it for real messages.</td></tr>
               <tr><td>ruvi knowledge [add|list|clear]</td><td>Stores notes that AI agents read across runs.</td></tr>
               <tr><td>ruvi memory [add|list|clear]</td><td>Stores what RUVI learned from past runs.</td></tr>
+              <tr><td>ruvi data</td><td>Writes fake users, products, and orders to <code>.ruvi/data.json</code>. Tests use them as <code>{{user1.email}}</code>, <code>{{order1.total}}</code>, and more. Deterministic with <code>--seed</code>; no model or internet.</td></tr>
               <tr><td>ruvi init [--dir d]</td><td>Writes a starter test and a GitHub Actions workflow.</td></tr>
               <tr><td>ruvi serve</td><td>Starts the local dashboard at <code>/app</code> and prints the URL with an access token. In a RUVI source checkout, the website is available at <code>/</code>.</td></tr>
               <tr><td>ruvi mcp</td><td>Starts the MCP server for coding agents.</td></tr>
