@@ -58,7 +58,9 @@ test('network step sends conditions to the driver and simulates in a dry run', a
 test('network step parses 5g, 4g, 3g, 2g, slow-3g, offline and airplane presets', () => {
   assert.deepEqual(parseStep({ network: '5g' }, 0), { kind: 'network', preset: '5g', latencyMs: 10, downloadKbps: 20000, uploadKbps: 10000 });
   assert.deepEqual(parseStep({ network: '4g' }, 0), { kind: 'network', preset: '4g', latencyMs: 50, downloadKbps: 10000, uploadKbps: 5000 });
+  assert.deepEqual(parseStep({ network: 'fast-wifi' }, 0), { kind: 'network', preset: 'fast-wifi', latencyMs: 10, downloadKbps: 30000, uploadKbps: 15000 });
   assert.deepEqual(parseStep({ network: '3g' }, 0), { kind: 'network', preset: '3g', latencyMs: 100, downloadKbps: 1600, uploadKbps: 750 });
+  assert.deepEqual(parseStep({ network: 'slow-wifi' }, 0), { kind: 'network', preset: 'slow-wifi', latencyMs: 200, downloadKbps: 1000, uploadKbps: 500 });
   assert.deepEqual(parseStep({ network: 'slow-3g' }, 0), { kind: 'network', preset: 'slow-3g', latencyMs: 400, downloadKbps: 400, uploadKbps: 400 });
   assert.deepEqual(parseStep({ network: '2g' }, 0), { kind: 'network', preset: '2g', latencyMs: 300, downloadKbps: 250, uploadKbps: 50 });
   assert.deepEqual(parseStep({ network: 'airplane' }, 0), { kind: 'network', preset: 'airplane', offline: true });

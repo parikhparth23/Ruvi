@@ -3,7 +3,16 @@
  * Limits use latency in milliseconds and speeds in kilobits per second.
  */
 
-export type NetworkPreset = '5g' | '4g' | '3g' | 'slow-3g' | '2g' | 'offline' | 'airplane';
+export type NetworkPreset =
+  | '5g'
+  | '4g'
+  | 'fast-wifi'
+  | '3g'
+  | 'slow-wifi'
+  | 'slow-3g'
+  | '2g'
+  | 'offline'
+  | 'airplane';
 
 export interface NetworkConditionsInput {
   offline?: boolean;
@@ -15,7 +24,9 @@ export interface NetworkConditionsInput {
 export const NETWORK_PRESETS: Record<NetworkPreset, NetworkConditionsInput> = {
   '5g': { latencyMs: 10, downloadKbps: 20000, uploadKbps: 10000 },
   '4g': { latencyMs: 50, downloadKbps: 10000, uploadKbps: 5000 },
+  'fast-wifi': { latencyMs: 10, downloadKbps: 30000, uploadKbps: 15000 },
   '3g': { latencyMs: 100, downloadKbps: 1600, uploadKbps: 750 },
+  'slow-wifi': { latencyMs: 200, downloadKbps: 1000, uploadKbps: 500 },
   'slow-3g': { latencyMs: 400, downloadKbps: 400, uploadKbps: 400 },
   '2g': { latencyMs: 300, downloadKbps: 250, uploadKbps: 50 },
   offline: { offline: true },

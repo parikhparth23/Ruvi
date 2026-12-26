@@ -207,7 +207,7 @@ steps:
   - request: { method: GET, url: /api/cart, expectStatus: 200, expectJson: { items: 1 }, save: cart }
   - mock: { url: /api/pay, status: 500, json: { ok: false } }
   - unmock: all
-  - network: 4g                   # presets: 5g | 4g | 3g | slow-3g | 2g | offline | airplane
+  - network: 4g                   # presets: 5g | 4g | fast-wifi | 3g | slow-wifi | slow-3g | 2g | offline | airplane
   - network: { preset: 4g, latencyMs: 150 }   # preset with a change
   - network: { latencyMs: 400, downloadKbps: 500, uploadKbps: 250 }   # custom limits
   - network: reset                # back online with no limits

@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — network presets
+
+- `network` step presets: `5g`, `4g`, `fast-wifi`, `3g`, `slow-wifi`, `slow-3g`, `2g`, `offline`, and `airplane` (no connection). The object form accepts `preset` with changes, for example `network: { preset: 4g, latencyMs: 150 }`. Preset limits use Chromium emulation; `offline` and `airplane` work in all browsers and Electron.
+
 ## Unreleased — network conditions
 
 - New `network` step for web and Electron tests: `offline`, `reset`/`online`, and an object with `offline`, `latencyMs`, `downloadKbps`, and `uploadKbps`. Offline works in Chromium, Firefox, WebKit, and Electron. Latency and speed limits use Chromium CDP emulation on web tests and give a clear error on other browsers.
