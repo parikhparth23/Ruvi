@@ -336,11 +336,53 @@ steps:
       ignore: ["demo.app", "v1.2"]            # text that is not a missing key
 ```
 
-Rules: `html-lang` (page lang matches the locale), `untranslated` (raw keys
-such as `checkout.form.title`, `{{name}}`, `%s`, `[missing: ...]`),
-`date-format`, `number-format`, `currency-format`. The step fails when it
-finds an issue and lists each rule, severity and message. It passes with
-`no i18n issues found (de-DE)`.
+Rules: `html-lang` (page lang matches the locale), `text-direction` (page
+`dir` matches the locale), `pseudo-locale` (pseudo-localized text is shown),
+`untranslated` (raw keys such as `checkout.form.title`, `{{name}}`, `%s`,
+`[missing: ...]`), `date-format`, `number-format`, `currency-format`. The step
+fails when it finds an issue and lists each rule, severity and message. It
+passes with `no i18n issues found (de-DE)`.
+
+#### Right-to-left languages
+
+RTL locales (`ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ug`, `dv`) expect the
+page direction `rtl`. RUVI reads the document direction and fails with
+`text-direction` when the page stays left-to-right. LTR locales fail when the
+page sets `dir="rtl"`. Override the expectation with `direction`:
+
+```yaml
+locale: ar-SA
+steps:
+  - i18n: {}                     # ar-SA expects rtl
+  - i18n: { direction: ltr }     # force ltr for this step
+```
+
+Run one test across locales from the command line:
+
+```bash
+ruvi run tests/checkout.yaml --locales de-DE,ar-SA,he-IL,en-XA
+ruvi run tests/checkout.yaml --locale ar-SA
+```
+
+The `--locales` matrix runs the test once per locale (like `--browser`),
+records `locale` in each result, and gives each run a different fingerprint.
+`--locales` needs web tests.
+
+#### Pseudo-locales
+
+Add `pseudo: true` to the `i18n` step to check that the page really shows
+pseudo-localized text. The check passes when the text has accented pseudo
+letters (for example `Çĥéçķöûţ`) or bracket markers (`[!! ... !!]`). Plain
+English text fails with `pseudo-locale`. Turn on the pseudo locale in the app
+(usually `en-XA` or `ar-XB`), pass `--locale en-XA` (or `locale: en-XA`), then:
+
+```yaml
+steps:
+  - i18n: { pseudo: true }
+```
+
+Pseudo runs also use the untranslated scan, so raw keys and `{{name}}`
+placeholders are still caught. `untranslated: false` turns that scan off.
 
 - Offline and deterministic: formats come from the browser locale settings
   plus local `Intl` formatting. No model call.

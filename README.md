@@ -165,7 +165,8 @@ ruvi mcp                          # MCP server on stdio
 
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
 `--diagnose`, `--heal`, `--tags smoke`, `--browser chromium,firefox,webkit`,
-`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--timezone Europe/Berlin`,
+`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--locales de-DE,ar-SA,he-IL,en-XA`,
+`--timezone Europe/Berlin`,
 `--update-baselines`, `--require-baselines`,
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,

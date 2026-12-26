@@ -190,8 +190,9 @@ are part of the run fingerprint: a change to `locale` or `timezone` makes
 `verify` ask for a new run, and the replay cache runs the steps again.
 
 
-Add an `i18n` step to check page language, untranslated text, and locale
-formats (see [features.md](features.md#internationalization-checks-i18n)):
+Add an `i18n` step to check page language, text direction, untranslated text,
+pseudo-localized text, and locale formats (see
+[features.md](features.md#internationalization-checks-i18n)):
 
 ```yaml
 locale: de-DE

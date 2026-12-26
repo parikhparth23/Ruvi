@@ -404,9 +404,14 @@ Choose the candidate that best matches what the old selector or the page should 
   async i18nAudit(request: I18nRequest): Promise<I18nIssue[]> {
     const page = await this.needPage().evaluate(() => ({
       lang: document.documentElement.getAttribute('lang') ?? '',
+      dir:
+        document.documentElement.dir ||
+        window.getComputedStyle(document.documentElement).direction ||
+        document.body?.dir ||
+        '',
       text: String(document.body?.innerText ?? '').slice(0, 20000),
     }));
-    return checkI18nText({ ...request, lang: page.lang, text: page.text });
+    return checkI18nText({ ...request, lang: page.lang, dir: page.dir, text: page.text });
   }
 
   async performance(): Promise<PerformanceMetrics> {

@@ -361,7 +361,7 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       if (value === undefined || value === null || value === true) return { kind };
       const v = needObject(value, `${where} (i18n)`);
-      const allowed = ['locale', 'untranslated', 'date', 'dateStyle', 'number', 'currency', 'ignore'];
+      const allowed = ['locale', 'untranslated', 'date', 'dateStyle', 'number', 'currency', 'ignore', 'pseudo', 'direction'];
       for (const key of Object.keys(v)) {
         if (!allowed.includes(key)) throw new Error(`${where} (i18n): unknown field "${key}". Use ${allowed.join(', ')}.`);
       }
@@ -407,6 +407,16 @@ export function parseStep(raw: unknown, index: number): Step {
       if (v.ignore !== undefined) {
         const list = Array.isArray(v.ignore) ? v.ignore : [v.ignore];
         step.ignore = list.map((item, i) => needString(item, `${where} (i18n.ignore[${i}])`).trim()).filter(Boolean);
+      }
+      if (v.pseudo !== undefined) {
+        if (typeof v.pseudo !== 'boolean') throw new Error(`${where} (i18n.pseudo) needs true or false.`);
+        step.pseudo = v.pseudo;
+      }
+      if (v.direction !== undefined) {
+        if (v.direction !== 'ltr' && v.direction !== 'rtl') {
+          throw new Error(`${where} (i18n.direction) must be "ltr" or "rtl".`);
+        }
+        step.direction = v.direction;
       }
       return step;
     }
@@ -623,6 +633,8 @@ export function stepToYaml(step: Step): Record<string, unknown> {
       if (step.number !== undefined) opts.number = step.number;
       if (step.currency !== undefined) opts.currency = step.currency;
       if (step.ignore !== undefined && step.ignore.length > 0) opts.ignore = step.ignore;
+      if (step.pseudo !== undefined) opts.pseudo = step.pseudo;
+      if (step.direction !== undefined) opts.direction = step.direction;
       if (Object.keys(opts).length === 0) return { i18n: {} };
       if (Object.keys(opts).length === 1 && opts.locale !== undefined) return { i18n: opts.locale };
       return { i18n: opts };
@@ -735,6 +747,8 @@ export function describeStep(step: Step): string {
         step.date ? `date ${step.date}` : '',
         step.number !== undefined ? `number ${step.number}` : '',
         step.currency ? `currency ${step.currency.amount} ${step.currency.code}` : '',
+        step.pseudo ? 'pseudo-locale text' : '',
+        step.direction ? `direction ${step.direction}` : '',
       ].filter(Boolean);
       return `internationalization check${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`;
     }

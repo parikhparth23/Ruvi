@@ -416,6 +416,8 @@ export async function executeStep(
         ...(step.number !== undefined ? { number: step.number } : {}),
         ...(step.currency !== undefined ? { currency: step.currency } : {}),
         ...(step.ignore !== undefined ? { ignore: step.ignore } : {}),
+        ...(step.pseudo !== undefined ? { pseudo: step.pseudo } : {}),
+        ...(step.direction !== undefined ? { direction: step.direction } : {}),
       });
       if (issues.length > 0) {
         throw new Error(`Internationalization check found ${issues.length} issue(s):\n${formatI18nIssues(issues)}`);

@@ -97,6 +97,10 @@ export type Step =
       number?: number;
       currency?: I18nCurrency;
       ignore?: string[];
+      /** Check that the page shows pseudo-localized text. */
+      pseudo?: boolean;
+      /** Expected page text direction. Default: rtl for RTL locales, else ltr. */
+      direction?: 'ltr' | 'rtl';
     }
   | { kind: 'a11y'; rules?: string[] }
   | {

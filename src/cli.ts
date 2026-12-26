@@ -249,6 +249,7 @@ interface RunFlags {
   diagnose: boolean;
   profile?: string;
   locale?: string;
+  locales?: string[];
   timezone?: string;
 }
 
@@ -338,6 +339,13 @@ async function run(args: string[]): Promise<void> {
       const raw = takeOption(args, '--locale');
       return raw === undefined ? undefined : normalizeLocale(raw, '--locale');
     })(),
+    locales: (() => {
+      const raw = takeOption(args, '--locales');
+      if (raw === undefined) return undefined;
+      const list = raw.split(',').map((s) => s.trim()).filter(Boolean);
+      if (list.length === 0) throw new Error('--locales needs at least one locale, for example --locales de-DE,ar-SA.');
+      return [...new Set(list.map((l) => normalizeLocale(l, '--locales')))];
+    })(),
     timezone: (() => {
       const raw = takeOption(args, '--timezone');
       return raw === undefined ? undefined : normalizeTimezone(raw, '--timezone');
@@ -360,6 +368,9 @@ async function run(args: string[]): Promise<void> {
   const note = (line: string) => (quiet ? console.error(line) : console.log(line));
   if (flags.forceCache && !flags.noCache) {
     note('Note: AI steps are never replayed from cache in this version.');
+  }
+  if (flags.locale && flags.locales) {
+    throw new Error('Use --locale (one) or --locales (a list), not both.');
   }
 
   const cwd = process.cwd();
@@ -476,7 +487,7 @@ async function run(args: string[]): Promise<void> {
       }
     }
 
-    const variants: Array<{ spec: typeof baseSpec; browser?: BrowserName; viewport?: ViewportConfig }> = [];
+    const baseVariants: Array<{ spec: typeof baseSpec; browser?: BrowserName; viewport?: ViewportConfig }> = [];
     for (const spec of selected) {
       const isWeb = spec.platform === 'web';
       const isElectron = spec.platform === 'electron';
@@ -502,10 +513,17 @@ async function run(args: string[]): Promise<void> {
       }
       for (const browser of browsers) {
         for (const viewport of viewports) {
-          variants.push({ spec, ...(browser ? { browser } : {}), ...(viewport ? { viewport } : {}) });
+          baseVariants.push({ spec, ...(browser ? { browser } : {}), ...(viewport ? { viewport } : {}) });
         }
       }
     }
+    if (flags.locales && baseVariants.some((v) => v.spec.platform !== 'web')) {
+      throw new Error('--locales is only supported for web tests. Remove --locales or run web tests only.');
+    }
+    const variants: Array<{ spec: typeof baseSpec; browser?: BrowserName; viewport?: ViewportConfig; locale?: string }> =
+      flags.locales
+        ? baseVariants.flatMap((v) => flags.locales!.map((locale) => ({ ...v, locale })))
+        : baseVariants;
 
     const entries: FileOutcome['entries'] = [];
     for (const variant of variants) {
@@ -522,6 +540,7 @@ async function run(args: string[]): Promise<void> {
       if (flags.viewports && variant.viewport) {
         matrix.push(`viewport: ${variant.viewport.name ?? `${variant.viewport.width}x${variant.viewport.height}`}`);
       }
+      if (flags.locales && variant.locale) matrix.push(`locale: ${variant.locale}`);
       say(
         `\n> ${spec.name} (${spec.platform})${matrix.length > 0 ? ` [${matrix.join(', ')}]` : ''}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}`,
       );
@@ -541,7 +560,7 @@ async function run(args: string[]): Promise<void> {
             diagnose: flags.diagnose,
             ...(variant.browser ? { browser: variant.browser } : {}),
             ...(variant.viewport ? { viewport: variant.viewport } : {}),
-            ...(flags.locale ? { locale: flags.locale } : {}),
+            ...(variant.locale ? { locale: variant.locale } : flags.locale ? { locale: flags.locale } : {}),
             ...(flags.timezone ? { timezone: flags.timezone } : {}),
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
@@ -1624,6 +1643,7 @@ Run options:
   --viewports list Run web tests at several viewports: desktop,tablet,phone
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
   --locale tag     Browser language for web tests, for example --locale de-DE
+  --locales list   Run web tests once per locale, for example --locales de-DE,ar-SA,he-IL (RTL and pseudo included)
   --timezone name  Browser time zone for web tests, for example --timezone Europe/Berlin
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)

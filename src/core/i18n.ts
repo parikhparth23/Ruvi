@@ -16,13 +16,41 @@ export interface I18nRequest {
   number?: number;
   currency?: I18nCurrency;
   ignore?: string[];
+  /** Check that the page shows pseudo-localized text. */
+  pseudo?: boolean;
+  /** Expected page text direction. Default: rtl for RTL locales, else ltr. */
+  direction?: 'ltr' | 'rtl';
 }
 
 export interface I18nPageInput extends I18nRequest {
   /** The page's <html lang> value. */
   lang?: string;
+  /** The page's text direction from the document: ltr or rtl. */
+  dir?: string;
   /** Visible page text. */
   text: string;
+}
+
+/** Languages that read right-to-left. */
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'yi', 'sd', 'ug', 'dv']);
+
+export function isRtlLocale(locale?: string): boolean {
+  if (!locale) return false;
+  return RTL_LANGUAGES.has(languageOf(locale));
+}
+
+/** Expected text direction: an explicit direction wins; otherwise it comes from the locale. */
+export function expectedDirection(req: Pick<I18nRequest, 'locale' | 'direction'>): 'ltr' | 'rtl' | undefined {
+  if (req.direction) return req.direction;
+  if (req.locale) return isRtlLocale(req.locale) ? 'rtl' : 'ltr';
+  return undefined;
+}
+
+/** True when the text looks pseudo-localized (accented letters or bracket markers). */
+export function looksPseudoLocalized(text: string): boolean {
+  if (/\[!!|!!\]|\{\{pseudo|\[\[\[!/.test(text)) return true;
+  const accented = text.match(/[À-ÖØ-öø-ÿĀ-ž]/g) ?? [];
+  return accented.length >= 3;
 }
 
 const DATE_STYLES: I18nDateStyle[] = ['short', 'medium', 'long', 'full'];
@@ -143,6 +171,27 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
         message: `The page lang is "${lang}" but the test locale is "${locale}".`,
       });
     }
+  }
+
+  const wantDir = expectedDirection(input);
+  if (wantDir) {
+    const actual = (input.dir ?? '').trim().toLowerCase();
+    const effective = actual === 'rtl' || actual === 'ltr' ? actual : 'ltr';
+    if (effective !== wantDir) {
+      issues.push({
+        rule: 'text-direction',
+        severity: 'medium',
+        message: `The page direction is "${effective}" but ${locale ? `locale "${locale}"` : 'the test'} expects "${wantDir}".`,
+      });
+    }
+  }
+
+  if (input.pseudo && !looksPseudoLocalized(text)) {
+    issues.push({
+      rule: 'pseudo-locale',
+      severity: 'medium',
+      message: 'No pseudo-localized text found. Expected accented pseudo letters (for example "Çĥéçķ") or bracket markers ("[!! ... !!]"). Turn on the app pseudo locale, or remove pseudo: true.',
+    });
   }
 
   if (input.untranslated !== false) {

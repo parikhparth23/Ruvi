@@ -2,6 +2,11 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — i18n for RTL, pseudo-locales and locale matrices
+
+- `i18n` step: new `text-direction` rule. RTL locales (`ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ug`, `dv`) expect `dir="rtl"`; LTR locales fail on an rtl page. Override with `direction: ltr|rtl`. New `pseudo: true` option with the `pseudo-locale` rule: passes on accented pseudo text (`Çĥéçķöûţ`) or bracket markers (`[!! ... !!]`), fails on plain English.
+- `ruvi run --locales de-DE,ar-SA,he-IL,en-XA` runs a web test once per locale (matrix like `--browser`), with a separate result and fingerprint per locale.
+
 ## Unreleased — i18n checks
 
 - New `i18n` step for web and Electron tests. With `locale` set on the test (or in the step, or with `--locale`), it checks the page `<html lang>`, finds untranslated keys and placeholders (`checkout.form.title`, `{{name}}`, `%s`, `[missing: ...]`; skip expected text with `ignore`), and checks that `date`, `number`, and `currency` values appear in the locale format using `Intl`. `untranslated: false` turns off the key scan. Formats a step failure with rule, severity and expected text.
