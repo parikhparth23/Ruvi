@@ -2,6 +2,10 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — better run memory
+
+- Run memory now also records when a test passes after a saved failure (kind `fix`), and failure diagnosis sends recent memory to the AI model. `ruvi memory forget <id|text>` removes one entry, `ruvi memory list` shows short ids, and prompts receive up to 20 recent entries.
+
 ## Unreleased — release-review correctness fixes
 
 - Fixed dashboard startup and added a report link for each case. The dashboard and MCP now honor `RUVI_PROFILE`.

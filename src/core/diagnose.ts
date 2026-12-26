@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chatJson, errorText, resolveAiConfig } from './ai.js';
+import { memorySection } from './memory.js';
 import { isSafeRunId, loadRunResult } from './cluster.js';
 import { isInside } from './security.js';
 import { firstErrorLine, isInfrastructureError } from './errors.js';
@@ -169,6 +170,8 @@ export async function diagnoseRun(
     if (step.pageText) parts.push(`Visible page text (truncated):\n${step.pageText.slice(0, 2500)}`);
   }
   if (run.error) parts.push(`Run error: ${run.error.slice(0, 1200)}`);
+  const memory = memorySection(cwd).trim();
+  if (memory) parts.push(memory);
   const logs = (run.logs ?? []).slice(-12);
   if (logs.length > 0) parts.push(`Recent browser logs:\n${logs.join('\n').slice(0, 1600)}`);
   parts.push('A test failure can be a product bug, a wrong test/selector, or an environment problem.');
