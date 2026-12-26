@@ -57,6 +57,10 @@ export const A11Y_RULE_TAGS: Record<string, string[]> = {
   'same-link-text': ['best-practice'],
   'control-label': ['wcag2a'],
   'touch-target': ['wcag2aa'],
+  'duplicate-label': ['best-practice'],
+  'duplicate-bounds': ['best-practice'],
+  'redundant-description': ['best-practice'],
+  'editable-content-desc': ['best-practice'],
 };
 
 export interface A11yIssue {

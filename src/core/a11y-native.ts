@@ -27,7 +27,16 @@ export interface NativeNode {
   bounds?: NativeBounds;
 }
 
-export const NATIVE_A11Y_RULES = ['control-label', 'image-alt', 'touch-target', 'duplicate-id'] as const;
+export const NATIVE_A11Y_RULES = [
+  'control-label',
+  'image-alt',
+  'touch-target',
+  'duplicate-id',
+  'duplicate-label',
+  'duplicate-bounds',
+  'redundant-description',
+  'editable-content-desc',
+] as const;
 
 /** Smallest comfortable touch target in CSS pixels (48dp Android, 44pt iOS). */
 const MIN_TARGET: Record<NativePlatform, number> = { android: 48, ios: 44 };
@@ -36,6 +45,7 @@ const INTERACTIVE_ANDROID = new Set([
   'Button', 'ImageButton', 'CheckBox', 'Switch', 'EditText', 'AutoCompleteTextView', 'MultiAutoCompleteTextView',
   'RadioButton', 'ToggleButton', 'Chip',
 ]);
+const EDITABLE_ANDROID = new Set(['EditText', 'AutoCompleteTextView', 'MultiAutoCompleteTextView']);
 const INTERACTIVE_IOS = new Set([
   'Button', 'Link', 'TextField', 'SecureTextField', 'SearchField', 'Switch', 'Stepper', 'Slider', 'SegmentedControl',
   'TabBar', 'MenuItem', 'PickerWheel', 'Cell',
@@ -128,19 +138,42 @@ export function auditNativeTree(platform: NativePlatform, nodes: NativeNode[]): 
   const interactive = platform === 'android' ? INTERACTIVE_ANDROID : INTERACTIVE_IOS;
   const min = MIN_TARGET[platform];
   const idCounts = new Map<string, number>();
+  const labelCounts = new Map<string, number>();
+  const boundsCounts = new Map<string, number>();
 
   for (const node of nodes) {
     if (node.id) idCounts.set(node.id, (idCounts.get(node.id) ?? 0) + 1);
   }
 
   for (const node of nodes) {
-    const name = (node.label ?? node.text ?? '').trim();
+    const label = (node.label ?? '').trim();
+    const text = (node.text ?? '').trim();
+    const name = label || text;
     const isControl = interactive.has(node.role);
     if (isControl && !name) {
       push(out, 'control-label', 'high', `${node.role} has no accessibility label or text${node.id ? ` (${node.id})` : ''}.`);
     }
     if (node.image && !name && (node.clickable || isControl)) {
       push(out, 'image-alt', 'high', `${node.role} has no accessibility label (content description)${node.id ? ` (${node.id})` : ''}.`);
+    }
+    if (platform === 'android' && EDITABLE_ANDROID.has(node.role) && label) {
+      push(
+        out,
+        'editable-content-desc',
+        'medium',
+        `${node.role} uses a content description "${label.slice(0, 24)}" as its label. Give the field a separate text label instead.`,
+      );
+    }
+    if (label && text && label.toLowerCase() === text.toLowerCase()) {
+      push(out, 'redundant-description', 'medium', `${node.role} has the same text and label ("${text.slice(0, 24)}"). Set only one.`);
+    }
+    if ((isControl || node.clickable) && name) {
+      labelCounts.set(name, (labelCounts.get(name) ?? 0) + 1);
+    }
+    if (node.clickable && node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
+      const b = node.bounds;
+      const key = `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)},${Math.round(b.height)}`;
+      boundsCounts.set(key, (boundsCounts.get(key) ?? 0) + 1);
     }
     if (node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
       const tooSmall =
@@ -156,6 +189,16 @@ export function auditNativeTree(platform: NativePlatform, nodes: NativeNode[]): 
     }
     if (platform === 'android' && node.id && (idCounts.get(node.id) ?? 0) > 1 && node === nodes.find((n) => n.id === node.id)) {
       push(out, 'duplicate-id', 'medium', `The id "${node.id}" is used ${idCounts.get(node.id)} times.`);
+    }
+  }
+  for (const [name, count] of labelCounts) {
+    if (count > 1) {
+      push(out, 'duplicate-label', 'low', `The label "${name.slice(0, 24)}" is used by ${count} controls. Give each control a different label.`);
+    }
+  }
+  for (const [key, count] of boundsCounts) {
+    if (count > 1) {
+      push(out, 'duplicate-bounds', 'medium', `${count} clickable controls have the same area (${key}). Make sure each one can be tapped.`);
     }
   }
   return out.slice(0, 200);

@@ -19,6 +19,12 @@ const ANDROID_XML = `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
   <node index="4" text="Duplicate" resource-id="com.shop:id/dup" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" visible-to-user="true" bounds="[0,440][100,470]" />
   <node index="5" text="Hidden" resource-id="com.shop:id/hidden" class="android.widget.Button" content-desc="" clickable="true" enabled="true" visible-to-user="false" bounds="[0,0][10,10]" />
   <node index="6" text="Pay now" resource-id="com.shop:id/pay2" class="android.widget.Button" content-desc="" clickable="true" enabled="true" visible-to-user="true" bounds="[100,500][500,620]" />
+  <node index="7" text="" resource-id="com.shop:id/email" class="android.widget.EditText" content-desc="Email" clickable="true" enabled="true" visible-to-user="true" bounds="[40,700][600,780]" />
+  <node index="8" text="Delete" resource-id="com.shop:id/del1" class="android.widget.Button" content-desc="" clickable="true" enabled="true" visible-to-user="true" bounds="[40,800][300,880]" />
+  <node index="9" text="Delete" resource-id="com.shop:id/del2" class="android.widget.Button" content-desc="" clickable="true" enabled="true" visible-to-user="true" bounds="[40,900][300,980]" />
+  <node index="10" text="Save" resource-id="com.shop:id/save" class="android.widget.Button" content-desc="Save" clickable="true" enabled="true" visible-to-user="true" bounds="[40,1000][300,1080]" />
+  <node index="11" text="" resource-id="com.shop:id/over1" class="android.widget.FrameLayout" content-desc="" clickable="true" enabled="true" visible-to-user="true" bounds="[500,700][700,900]" />
+  <node index="12" text="" resource-id="com.shop:id/over2" class="android.widget.FrameLayout" content-desc="" clickable="true" enabled="true" visible-to-user="true" bounds="[500,700][700,900]" />
 </hierarchy>`;
 
 const IOS_SOURCE = {
@@ -53,25 +59,55 @@ const IOS_SOURCE = {
         rect: { x: 20, y: 400, width: 40, height: 20 },
         enabled: true,
       },
+      {
+        type: 'XCUIElementTypeStaticText',
+        label: 'Subtotal',
+        value: 'Subtotal',
+        rect: { x: 20, y: 440, width: 80, height: 20 },
+        enabled: true,
+      },
+      {
+        type: 'XCUIElementTypeButton',
+        label: 'Add',
+        rect: { x: 20, y: 500, width: 100, height: 50 },
+        enabled: true,
+      },
+      {
+        type: 'XCUIElementTypeButton',
+        label: 'Add',
+        rect: { x: 20, y: 500, width: 100, height: 50 },
+        enabled: true,
+      },
     ],
   },
 };
 
 test('native accessibility rule names are accepted by the shared validator', () => {
   assert.deepEqual(normalizeA11yRules(['control-label', 'touch-target']), ['control-label', 'touch-target']);
+  assert.deepEqual(
+    normalizeA11yRules(['duplicate-label', 'duplicate-bounds', 'redundant-description', 'editable-content-desc']),
+    ['duplicate-label', 'duplicate-bounds', 'redundant-description', 'editable-content-desc'],
+  );
   assert.throws(() => normalizeA11yRules(['nope']), /Unknown accessibility rule/);
 });
 
 test('Android screen tree finds unlabeled controls, images, tiny targets and duplicate ids', () => {
   const nodes = parseAndroidUiXml(ANDROID_XML);
   // Hidden nodes are skipped.
-  assert.equal(nodes.length, 7);
+  assert.equal(nodes.length, 13);
   const issues = auditNativeTree('android', nodes);
   const rules = issues.map((i) => i.rule);
   assert.ok(rules.includes('control-label'));
   assert.ok(rules.includes('image-alt'));
   assert.ok(rules.includes('touch-target'));
   assert.ok(rules.includes('duplicate-id'));
+  assert.ok(rules.includes('editable-content-desc'));
+  assert.ok(rules.includes('duplicate-label'));
+  assert.ok(rules.includes('redundant-description'));
+  assert.ok(rules.includes('duplicate-bounds'));
+  assert.match(issues.find((i) => i.rule === 'editable-content-desc').message, /EditText uses a content description "Email"/);
+  assert.match(issues.find((i) => i.rule === 'duplicate-label').message, /"Delete" is used by 2 controls/);
+  assert.match(issues.find((i) => i.rule === 'duplicate-bounds').message, /2 clickable controls have the same area/);
   const labelIssue = issues.find((i) => i.rule === 'control-label');
   assert.match(labelIssue.message, /Button has no accessibility label/);
   assert.match(labelIssue.message, /com\.shop:id\/pay/);
@@ -84,12 +120,16 @@ test('Android screen tree finds unlabeled controls, images, tiny targets and dup
 
 test('iOS source tree finds unlabeled buttons and images and small targets', () => {
   const nodes = parseIosSource(IOS_SOURCE);
-  assert.equal(nodes.length, 5);
+  assert.equal(nodes.length, 8);
   const issues = auditNativeTree('ios', nodes);
   const rules = issues.map((i) => i.rule);
   assert.ok(rules.includes('control-label'));
   assert.ok(rules.includes('image-alt'));
   assert.ok(rules.includes('touch-target'));
+  assert.ok(rules.includes('duplicate-label'));
+  assert.ok(rules.includes('duplicate-bounds'));
+  assert.ok(rules.includes('redundant-description'));
+  assert.ok(!rules.includes('editable-content-desc'));
   assert.ok(!rules.includes('duplicate-id'));
   // The labeled 350x50 button is fine.
   assert.ok(!issues.some((i) => i.rule === 'touch-target' && /Pay now/.test(i.message)));
