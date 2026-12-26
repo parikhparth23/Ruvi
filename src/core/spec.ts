@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
-import { normalizeA11yRules } from './a11y.js';
+import { normalizeA11yOptions } from './a11y.js';
 import type { BrowserName, Engine, PerformanceThresholds, Platform, Step, TargetConfig, TestSpec, VisualClip } from './types.js';
 import { substituteDeep, substituteString } from './vars.js';
 
@@ -328,24 +328,8 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       throw new Error(`${where} (unmock) needs a URL, true, or an empty value.`);
     }
-    case 'a11y': {
-      if (value === undefined || value === null || value === true) return { kind };
-      if (typeof value === 'string') {
-        return { kind, rules: normalizeA11yRules([needString(value, `${where} (a11y)`)]) };
-      }
-      if (Array.isArray(value)) {
-        const rules = value.map((r, i) => needString(r, `${where} (a11y[${i}])`));
-        return { kind, rules: normalizeA11yRules(rules) };
-      }
-      const v = needObject(value, `${where} (a11y)`);
-      for (const key of Object.keys(v)) {
-        if (key !== 'rules') throw new Error(`${where} (a11y): unknown field "${key}". Use "rules" or no value.`);
-      }
-      if (v.rules === undefined) return { kind };
-      const list = Array.isArray(v.rules) ? v.rules : [v.rules];
-      const rules = list.map((r, i) => needString(r, `${where} (a11y.rules[${i}])`));
-      return { kind, rules: normalizeA11yRules(rules) };
-    }
+    case 'a11y':
+      return { kind, ...normalizeA11yOptions(value, where) };
     case 'performance': {
       if (value === undefined || value === null || value === true) return { kind };
       const v = needObject(value, `${where} (performance)`);
@@ -532,8 +516,14 @@ export function stepToYaml(step: Step): Record<string, unknown> {
     }
     case 'unmock':
       return { unmock: step.url ?? 'all' };
-    case 'a11y':
-      return { a11y: step.rules && step.rules.length > 0 ? { rules: step.rules } : {} };
+    case 'a11y': {
+      const opts: Record<string, unknown> = {};
+      if (step.rules && step.rules.length > 0) opts.rules = step.rules;
+      if (step.ignore && step.ignore.length > 0) opts.ignore = step.ignore;
+      if (step.wcag !== undefined) opts.wcag = step.wcag;
+      if (step.exclude && step.exclude.length > 0) opts.exclude = step.exclude;
+      return { a11y: opts };
+    }
     case 'performance': {
       const opts: Record<string, unknown> = {};
       for (const key of ['maxLoadMs', 'maxDomContentLoadedMs', 'maxDurationMs', 'maxRequests', 'maxTransferBytes'] as const) {
@@ -633,8 +623,14 @@ export function describeStep(step: Step): string {
       return `mock ${step.method ? `${step.method} ` : ''}${step.url}${step.abort ? ' → abort' : ` → status ${step.status ?? 200}`}${step.delayMs ? ` after ${step.delayMs}ms` : ''}`;
     case 'unmock':
       return step.url ? `remove network mock ${step.url}` : 'remove network mocks';
-    case 'a11y':
-      return `accessibility check${step.rules && step.rules.length > 0 ? ` (${step.rules.join(', ')})` : ''}`;
+    case 'a11y': {
+      const parts: string[] = [];
+      if (step.rules && step.rules.length > 0) parts.push(`only ${step.rules.join(', ')}`);
+      if (step.ignore && step.ignore.length > 0) parts.push(`skip ${step.ignore.join(', ')}`);
+      if (step.wcag) parts.push(`WCAG ${step.wcag.toUpperCase()}`);
+      if (step.exclude && step.exclude.length > 0) parts.push(`exclude ${step.exclude.join(', ')}`);
+      return `accessibility check${parts.length > 0 ? ` (${parts.join('; ')})` : ''}`;
+    }
     case 'performance': {
       const limits = [
         step.maxLoadMs !== undefined ? `load ≤ ${step.maxLoadMs}ms` : '',

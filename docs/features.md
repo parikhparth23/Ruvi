@@ -319,18 +319,104 @@ error. `unmock` removes mocks.
 steps:
   - a11y: {}                                  # all built-in rules
   - a11y: { rules: [image-alt, button-name] } # only these rules
+  - a11y: { wcag: AA }                        # WCAG level A and AA rules only
+  - a11y: { ignore: [color-contrast] }        # all rules except these
+  - a11y: { exclude: ["#banner"] }            # skip part of the page
 ```
 
 Rules: `html-lang`, `document-title`, `image-alt`, `input-label`,
 `button-name`, `link-name`, `frame-title`, `duplicate-id`,
-`positive-tabindex`. A step fails when it finds an issue and lists each rule,
+`positive-tabindex`, `heading-order`, `color-contrast`, `aria-hidden-focus`,
+`main-landmark`, `empty-heading`, `aria-valid`, `aria-structure`,
+`list-structure`, `meta-viewport`, `target-size`, `video-captions`,
+`same-link-text`. A step fails when it finds an issue and lists each rule,
 severity, message and selector. It passes with `no accessibility issues found`.
 Unknown rule names are rejected instead of silently filtering out every issue.
 The check covers blank `lang`/`title` values, empty labels, broken
 `aria-labelledby` references, image buttons, button-style inputs with empty
-values, `role="img"` without a name and image-map areas without alt text. Rule
-filters run before the 200-item limit, so filtering cannot hide later issues.
-This is a fast built-in check, not a full WCAG audit.
+values, `role="img"` without a name and image-map areas without alt text.
+Rule filters run before the 1000-item limit, so filtering cannot hide later
+issues. This is a fast built-in check, not a full WCAG audit.
+
+The step also reads open shadow DOM and same-origin frames, reports up to
+1000 issues, and runs in every frame it can reach.
+
+Options:
+
+| Option | Effect |
+| --- | --- |
+| `rules` | Run only these rules. |
+| `ignore` | Skip these rules. |
+| `wcag: A` or `wcag: AA` | Keep rules for WCAG level A, or levels A and AA (includes WCAG 2.2 rules such as `target-size`). Best-practice rules are dropped. |
+| `exclude` | CSS selectors of parts of the page to skip, for example a cookie banner. A selector must not be empty. |
+
+Deeper checks added in v0.8:
+
+| Rule | What it finds |
+| --- | --- |
+| `heading-order` | A visible heading level that jumps down, for example `h1` followed by `h3`. |
+| `color-contrast` | Visible text below WCAG AA contrast (4.5:1, or 3:1 for large or bold-large text). Uses the nearest opaque background color and checks up to 400 elements. |
+| `aria-hidden-focus` | An `aria-hidden="true"` element that contains a focusable control. |
+| `main-landmark` | A page with no `<main>` element or `role="main"`. |
+
+More checks in the next release:
+
+| Rule | What it finds |
+| --- | --- |
+| `empty-heading` | A visible heading with no text or accessible name. |
+| `aria-valid` | An ARIA id reference to a missing id, or an ARIA value that is not allowed (for example `aria-hidden="yes"`). |
+| `aria-structure` | An ARIA role with wrong or missing children or parents, for example a `tab` outside a `tablist`. |
+| `list-structure` | A `ul`/`ol` child that is not an `li`, or a `dl` child that is not a `dt`/`dd`. |
+| `meta-viewport` | A viewport that stops zoom (`user-scalable=no` or `maximum-scale` below 2). |
+| `target-size` | A click target below 24x24 CSS px (WCAG 2.2 AA). Inline links in text are skipped. |
+| `video-captions` | An unmuted `<video>` with no `<track kind="captions">`. |
+| `same-link-text` | Two links with the same text that go to different pages. |
+
+Limit a run to one rule with `a11y: { rules: [color-contrast] }`.
+
+#### Android and iOS
+
+The `a11y` step also runs on Android and iOS tests. It reads the native screen
+tree, not pixels:
+
+- **Android**: `adb shell uiautomator dump` -> `control-label`, `image-alt`,
+  `touch-target` (48x48 px minimum), `duplicate-id`, `duplicate-label`,
+  `duplicate-bounds`, `redundant-description`, `editable-content-desc`.
+- **iOS**: WebDriverAgent `/source?format=json` -> `control-label`, `image-alt`,
+  `touch-target` (44x44 px minimum), `duplicate-label`, `duplicate-bounds`,
+  `redundant-description`.
+
+| Native rule | What it finds |
+| --- | --- |
+| `duplicate-label` | Two or more controls with the same label or text. |
+| `duplicate-bounds` | Two or more clickable controls with the same area (they overlap exactly). |
+| `redundant-description` | A control with the same text and label. Set only one. |
+| `editable-content-desc` | Android: an editable field that uses a content description as its label. |
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+steps:
+  - a11y: {}
+  - a11y: { rules: [control-label, touch-target] }
+  - a11y: { ignore: [duplicate-label], wcag: AA }
+```
+
+Native steps use the same `rules`, `ignore`, and `wcag` options as web.
+`exclude` is web only. `wcag` tags: `control-label` and `image-alt` are level A,
+`touch-target` is level AA, and the other native rules are best practice.
+
+Native checks need a running emulator or simulator (Android: adb and an open
+screen; iOS: WebDriverAgent on port 8100). They have no color-contrast check
+because the screen tree has no text or background colors. They also cannot
+check clipped text or Dynamic Type, because the tree has no font sizes. The
+Android and iOS checks were tested with recorded tree fixtures, not on a live
+emulator or simulator.
+
+**Native desktop**: not supported yet. The desktop driver only sees
+screenshots, so `a11y` returns a clear error there. Use an AI `assert` step for
+a specific desktop check.
 
 ### Performance checks
 

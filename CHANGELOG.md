@@ -2,6 +2,23 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — more native accessibility checks
+
+- New Android and iOS `a11y` rules: `duplicate-label` (two controls with the same label), `duplicate-bounds` (clickable controls with the same area), `redundant-description` (same text and label), and `editable-content-desc` (Android: an editable field that uses a content description as its label). Native steps take the same `rules`, `ignore`, and `wcag` options as web (`exclude` is web only). Android and iOS still have no contrast, clipped-text, or Dynamic Type checks because the screen tree has no colors or font sizes. Tested with recorded tree fixtures only.
+
+## Unreleased — more web accessibility checks
+
+- New web `a11y` rules: `empty-heading`, `aria-valid` (missing ARIA id references and bad ARIA values), `aria-structure` (roles with wrong or missing children or parents), `list-structure`, `meta-viewport` (zoom blocked), `target-size` (click targets under 24x24 CSS px, WCAG 2.2 AA), `video-captions` (unmuted video without a captions track), and `same-link-text` (same link text to different pages).
+- `a11y` options: `ignore: [rule...]`, `wcag: A|AA` (WCAG level filter, includes WCAG 2.2 AA rules), and `exclude: [selector...]` to skip part of the page. The check now reads open shadow DOM and same-origin frames, and reports up to 1000 issues.
+
+## Unreleased — accessibility checks on Android and iOS
+
+- The `a11y` step now runs on Android (`adb shell uiautomator dump`) and iOS (WebDriverAgent `/source?format=json`). New native rules: `control-label`, `image-alt`, `touch-target` (48 px Android, 44 px iOS), and `duplicate-id` (Android). Native desktop returns a clear not-supported error because the desktop driver only sees screenshots. Native checks were tested with recorded tree fixtures only, not on live devices.
+
+## Unreleased — deeper accessibility checks
+
+- Added four built-in `a11y` rules: `heading-order` (skipped heading levels), `color-contrast` (text below WCAG AA contrast, using the nearest opaque background), `aria-hidden-focus` (focusable content inside `aria-hidden="true"`), and `main-landmark` (no `<main>` or `role="main"`). Use `a11y: { rules: [...] }` to run only some rules.
+
 ## Unreleased — release-review correctness fixes
 
 - Fixed dashboard startup and added a report link for each case. The dashboard and MCP now honor `RUVI_PROFILE`.

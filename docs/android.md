@@ -62,6 +62,28 @@ emulator-5554	device
 node dist/cli.js doctor
 ```
 
+## Accessibility checks on Android
+
+An `a11y` step reads the screen tree with `adb shell uiautomator dump` and
+checks for controls or images without a label, small touch targets (under
+48x48 px), duplicate view ids, duplicate control labels, overlapping
+clickable areas, a control that repeats its text as its label, and editable
+fields that use a content description as their label.
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+steps:
+  - launch: com.example.shop
+  - a11y: {}
+  - a11y: { rules: [control-label, touch-target] }
+```
+
+Rules: `control-label`, `image-alt`, `touch-target`, `duplicate-id`. The check
+needs `adb` and an open screen. It does not check text contrast. It was tested
+with recorded `uiautomator` XML, not on a live emulator in the project checks.
+
 ## 3. Run the Android demo
 
 `examples/tests/android-demo.yaml`:
