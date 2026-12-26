@@ -30,7 +30,7 @@ import { recordFlow } from './core/record.js';
 import { createRegression, reproduceBug, verifyBetween, verifyLastFailure } from './core/regression.js';
 import { renderJunit } from './core/report.js';
 import { runSpec } from './core/runner.js';
-import { PLATFORMS, defaultTestsDir, expandSpecCases, findTestFiles, loadSpec } from './core/spec.js';
+import { PLATFORMS, defaultTestsDir, expandSpecCases, findTestFiles, loadSpec, normalizeLocale, normalizeTimezone } from './core/spec.js';
 import type { BrowserName, Platform, RunResult, StepResult, ViewportConfig } from './core/types.js';
 import { parseBrowserList, parseViewport, parseViewportList } from './core/viewports.js';
 import { diffSnapshots, listWatchFiles } from './core/watch.js';
@@ -248,6 +248,9 @@ interface RunFlags {
   trace: boolean;
   diagnose: boolean;
   profile?: string;
+  locale?: string;
+  locales?: string[];
+  timezone?: string;
 }
 
 function parseShard(value: string | undefined): RunFlags['shard'] {
@@ -332,6 +335,21 @@ async function run(args: string[]): Promise<void> {
     trace: takeFlag(args, '--trace'),
     diagnose: takeFlag(args, '--diagnose'),
     profile: takeOption(args, '--profile'),
+    locale: (() => {
+      const raw = takeOption(args, '--locale');
+      return raw === undefined ? undefined : normalizeLocale(raw, '--locale');
+    })(),
+    locales: (() => {
+      const raw = takeOption(args, '--locales');
+      if (raw === undefined) return undefined;
+      const list = raw.split(',').map((s) => s.trim()).filter(Boolean);
+      if (list.length === 0) throw new Error('--locales needs at least one locale, for example --locales de-DE,ar-SA.');
+      return [...new Set(list.map((l) => normalizeLocale(l, '--locales')))];
+    })(),
+    timezone: (() => {
+      const raw = takeOption(args, '--timezone');
+      return raw === undefined ? undefined : normalizeTimezone(raw, '--timezone');
+    })(),
   };
   if (flags.ai && !flags.changed) {
     throw new Error('--ai works with --changed: ruvi run --changed --ai (it lets the AI model pick tests for the git diff).');
@@ -350,6 +368,9 @@ async function run(args: string[]): Promise<void> {
   const note = (line: string) => (quiet ? console.error(line) : console.log(line));
   if (flags.forceCache && !flags.noCache) {
     note('Note: AI steps are never replayed from cache in this version.');
+  }
+  if (flags.locale && flags.locales) {
+    throw new Error('Use --locale (one) or --locales (a list), not both.');
   }
 
   const cwd = process.cwd();
@@ -466,7 +487,7 @@ async function run(args: string[]): Promise<void> {
       }
     }
 
-    const variants: Array<{ spec: typeof baseSpec; browser?: BrowserName; viewport?: ViewportConfig }> = [];
+    const baseVariants: Array<{ spec: typeof baseSpec; browser?: BrowserName; viewport?: ViewportConfig }> = [];
     for (const spec of selected) {
       const isWeb = spec.platform === 'web';
       const isElectron = spec.platform === 'electron';
@@ -492,10 +513,17 @@ async function run(args: string[]): Promise<void> {
       }
       for (const browser of browsers) {
         for (const viewport of viewports) {
-          variants.push({ spec, ...(browser ? { browser } : {}), ...(viewport ? { viewport } : {}) });
+          baseVariants.push({ spec, ...(browser ? { browser } : {}), ...(viewport ? { viewport } : {}) });
         }
       }
     }
+    if (flags.locales && baseVariants.some((v) => v.spec.platform !== 'web')) {
+      throw new Error('--locales is only supported for web tests. Remove --locales or run web tests only.');
+    }
+    const variants: Array<{ spec: typeof baseSpec; browser?: BrowserName; viewport?: ViewportConfig; locale?: string }> =
+      flags.locales
+        ? baseVariants.flatMap((v) => flags.locales!.map((locale) => ({ ...v, locale })))
+        : baseVariants;
 
     const entries: FileOutcome['entries'] = [];
     for (const variant of variants) {
@@ -512,6 +540,7 @@ async function run(args: string[]): Promise<void> {
       if (flags.viewports && variant.viewport) {
         matrix.push(`viewport: ${variant.viewport.name ?? `${variant.viewport.width}x${variant.viewport.height}`}`);
       }
+      if (flags.locales && variant.locale) matrix.push(`locale: ${variant.locale}`);
       say(
         `\n> ${spec.name} (${spec.platform})${matrix.length > 0 ? ` [${matrix.join(', ')}]` : ''}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}`,
       );
@@ -531,6 +560,8 @@ async function run(args: string[]): Promise<void> {
             diagnose: flags.diagnose,
             ...(variant.browser ? { browser: variant.browser } : {}),
             ...(variant.viewport ? { viewport: variant.viewport } : {}),
+            ...(variant.locale ? { locale: variant.locale } : flags.locale ? { locale: flags.locale } : {}),
+            ...(flags.timezone ? { timezone: flags.timezone } : {}),
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
             requireBaselines: flags.requireBaselines,
@@ -1611,6 +1642,9 @@ Run options:
   --viewport name  Run web tests at one viewport: desktop, tablet, phone, or WIDTHxHEIGHT
   --viewports list Run web tests at several viewports: desktop,tablet,phone
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
+  --locale tag     Browser language for web tests, for example --locale de-DE
+  --locales list   Run web tests once per locale, for example --locales de-DE,ar-SA,he-IL (RTL and pseudo included)
+  --timezone name  Browser time zone for web tests, for example --timezone Europe/Berlin
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
   --cache, --no-cache  Accepted for old scripts; AI steps are never replayed from a cache
@@ -1635,6 +1669,7 @@ Test features:
   mock: { url: /api/pay, status: 500, json: {...}, delayMs: 500 }   Network mocks; unmock: all
   request: { method: POST, url: /api/cart, json: {...}, expectStatus: 200, expectJson: {...}, save: token }   API testing
   a11y: {}                           Accessibility audit; a11y: { rules: [image-alt] } limits rules
+  i18n: { locale: de-DE, date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }   Locale checks (with locale: de-DE)
   performance: { maxLoadMs: 2000, maxRequests: 30 }   Navigation/resource timing checks
   Environment profiles (.ruvi/config.yaml):
     profiles:

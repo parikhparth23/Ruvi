@@ -160,3 +160,15 @@ and Ollama `qwen3-vl:4b-instruct`:
 - A direct WDA tap and session check worked on the booted simulator.
 - The older `appium/WebDriverAgent` 16.15.3 build compiled but its runner
   failed to launch on the iOS 27.3 simulator ("server died").
+
+An `i18n` step also runs on iOS. It reads visible text from the same WDA tree
+and checks untranslated keys, pseudo-locale text, and date, number and currency
+formats for the test `locale` or step `locale`. The `html-lang` and
+`text-direction` rules need a web document, so they run on web and Electron
+only.
+
+```yaml
+locale: de-DE
+steps:
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
+```

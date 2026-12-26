@@ -2,8 +2,9 @@
 
 This guide covers the features built for daily use and for AI coding agents:
 demo, failure diagnosis, traces, regression tests, fix verification, API
-testing, data-driven cases, accessibility, performance, profiles, watch mode,
-clustering, Playwright export, and baseline approval.
+testing, data-driven cases, accessibility, internationalization (i18n),
+performance, profiles, watch mode, clustering, Playwright export, and baseline
+approval.
 
 ## 1. Try the checkout demo
 
@@ -312,6 +313,107 @@ steps:
 Mocks apply to browser requests on web and Electron (Playwright routing).
 `delayMs` delays the response; `abort: true` fails the request like a network
 error. `unmock` removes mocks.
+
+### Internationalization checks (`i18n`)
+
+Set `locale` (and `timezone`) on the test, then add an `i18n` step. The step
+checks the page language, looks for untranslated keys or placeholders, and
+checks that dates, numbers, and currency use the locale format.
+
+```yaml
+platform: web
+locale: de-DE
+timezone: Europe/Berlin
+target:
+  url: https://shop.example.com/checkout
+steps:
+  - i18n: {}                                  # html lang + untranslated scan
+  - i18n: de-DE                               # same, with an explicit locale
+  - i18n:
+      date: "2026-12-31"                       # page must show 31.12.2026 (de-DE)
+      number: 1234.5                         # page must show 1.234,5
+      currency: { amount: 1234.5, code: EUR }   # page must show 1.234,50 €
+      ignore: ["demo.app", "v1.2"]            # text that is not a missing key
+```
+
+Rules: `html-lang` (page lang matches the locale), `text-direction` (page
+`dir` matches the locale), `pseudo-locale` (pseudo-localized text is shown),
+`untranslated` (raw keys such as `checkout.form.title`, `{{name}}`, `%s`,
+`[missing: ...]`), `date-format`, `number-format`, `currency-format`. The step
+fails when it finds an issue and lists each rule, severity and message. It
+passes with `no i18n issues found (de-DE)`.
+
+#### Right-to-left languages
+
+RTL locales (`ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ug`, `dv`) expect the
+page direction `rtl`. RUVI reads the document direction and fails with
+`text-direction` when the page stays left-to-right. LTR locales fail when the
+page sets `dir="rtl"`. Override the expectation with `direction`:
+
+```yaml
+locale: ar-SA
+steps:
+  - i18n: {}                     # ar-SA expects rtl
+  - i18n: { direction: ltr }     # force ltr for this step
+```
+
+Run one test across locales from the command line:
+
+```bash
+ruvi run tests/checkout.yaml --locales de-DE,ar-SA,he-IL,en-XA
+ruvi run tests/checkout.yaml --locale ar-SA
+```
+
+The `--locales` matrix runs the test once per locale (like `--browser`),
+records `locale` in each result, and gives each run a different fingerprint.
+`--locales` needs web tests.
+
+#### Pseudo-locales
+
+Add `pseudo: true` to the `i18n` step to check that the page really shows
+pseudo-localized text. The check passes when the text has accented pseudo
+letters (for example `Çĥéçķöûţ`) or bracket markers (`[!! ... !!]`). Plain
+English text fails with `pseudo-locale`. Turn on the pseudo locale in the app
+(usually `en-XA` or `ar-XB`), pass `--locale en-XA` (or `locale: en-XA`), then:
+
+```yaml
+steps:
+  - i18n: { pseudo: true }
+```
+
+Pseudo runs also use the untranslated scan, so raw keys and `{{name}}`
+placeholders are still caught. `untranslated: false` turns that scan off.
+
+- Offline and deterministic: formats come from the browser locale settings
+  plus local `Intl` formatting. No model call.
+- The step locale wins over the test `locale` (which you can also set with
+  `ruvi run --locale`).
+- `date-format`, `number-format`, and `currency-format` need a locale. The
+  `html-lang` and `untranslated` checks also run without one.
+- `untranslated: false` turns off the key scan for a step that shows raw
+  data on purpose.
+- Domain names, file names, and version numbers are skipped in the
+  untranslated scan to avoid false alarms.
+- Web, Electron, Android and iOS. Native desktop is not supported.
+
+#### Android and iOS
+
+The `i18n` step also runs on Android and iOS tests. It reads visible text from
+the native screen tree (Android: `adb shell uiautomator dump`; iOS:
+WebDriverAgent `/source?format=json`) and runs `untranslated`, `pseudo-locale`,
+`date-format`, `number-format`, and `currency-format`. The `html-lang` and
+`text-direction` rules need a document, so they run on web and Electron only.
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+locale: de-DE
+steps:
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
+```
+
+Native desktop is not supported yet: the desktop driver only sees screenshots,
 
 ### Accessibility testing
 

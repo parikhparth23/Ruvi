@@ -1,4 +1,7 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+import { nativeTreeText, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
+import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
 import type { Platform, TargetConfig } from '../core/types.js';
 import type { Driver, DriverContext } from './base.js';
 import {
@@ -13,6 +16,18 @@ import {
 } from './util.js';
 
 type AnyAgent = Record<string, any>;
+
+const execFileAsync = promisify(execFile);
+
+async function runAdb(adb: string, args: string[]): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync(adb, args, { maxBuffer: 16 * 1024 * 1024, timeout: 60_000 });
+    return String(stdout);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`adb command failed (${adb} ${args.join(' ')}): ${reason}`);
+  }
+}
 
 /**
  * Start a desktop app. On macOS a ".app" is a folder bundle, so "open" starts it;
@@ -54,6 +69,10 @@ export class DeviceDriver implements Driver {
   private specDir = '';
   private ctx!: DriverContext;
   private child?: ChildProcess;
+  private adbPath?: string;
+  private deviceId?: string;
+  private wdaHost?: string;
+  private wdaPort?: number;
 
   constructor(platform: 'android' | 'ios' | 'desktop') {
     this.platform = platform;
@@ -74,8 +93,9 @@ export class DeviceDriver implements Driver {
       }
       ctx.onLog(target.deviceId ? `connecting to Android device ${target.deviceId}` : 'connecting to the first Android device');
       // adb may be outside PATH (Android Studio's SDK folder): pass the full path to Midscene.
-      const adbPath = findAdbPath();
-      this.agent = await mod.agentFromAdbDevice(target.deviceId, adbPath ? { androidAdbPath: adbPath } : undefined);
+      this.adbPath = findAdbPath();
+      this.deviceId = target.deviceId;
+      this.agent = await mod.agentFromAdbDevice(target.deviceId, this.adbPath ? { androidAdbPath: this.adbPath } : undefined);
       const launchTarget = resolveTargetUrl(target.url, specDir) ?? target.appId;
       if (launchTarget) {
         ctx.onLog(`opening ${launchTarget}`);
@@ -92,6 +112,8 @@ export class DeviceDriver implements Driver {
         throw new Error('@midscene/ios does not export agentFromWebDriverAgent.');
       }
       const options: Record<string, unknown> = {};
+      this.wdaHost = target.wdaHost;
+      this.wdaPort = target.wdaPort;
       if (target.wdaHost) options.wdaHost = target.wdaHost;
       if (target.wdaPort) options.wdaPort = target.wdaPort;
       ctx.onLog(`connecting to WebDriverAgent at ${target.wdaHost ?? 'localhost'}:${target.wdaPort ?? 8100}`);
@@ -172,6 +194,57 @@ export class DeviceDriver implements Driver {
 
   async aiQuery(prompt: string): Promise<unknown> {
     return await callAgent(this.needAgent(), AI_NAMES.query, prompt);
+  }
+
+  private async readNativeTree(): Promise<NativeNode[]> {
+    if (this.platform === 'android') {
+      const adb = this.adbPath ?? findAdbPath() ?? 'adb';
+      const base = this.deviceId ? ['-s', this.deviceId] : [];
+      const remote = '/sdcard/ruvi-a11y.xml';
+      await runAdb(adb, [...base, 'shell', 'uiautomator', 'dump', remote]);
+      const xml = await runAdb(adb, [...base, 'exec-out', 'cat', remote]);
+      const nodes = parseAndroidUiXml(xml);
+      if (nodes.length === 0) {
+        throw new Error('The Android screen tree is empty. Make sure a screen is open on the device, then run again.');
+      }
+      return nodes;
+    }
+    if (this.platform === 'ios') {
+      const host = this.wdaHost ?? '127.0.0.1';
+      const port = this.wdaPort ?? 8100;
+      let res: Response;
+      try {
+        res = await fetch(`http://${host}:${port}/source?format=json`, {
+          signal: AbortSignal.timeout(this.ctx?.timeoutMs ?? 30_000),
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new Error(`Cannot reach WebDriverAgent at ${host}:${port} for the iOS screen tree: ${reason}. Check that WDA runs on port 8100.`);
+      }
+      if (!res.ok) {
+        throw new Error(`WebDriverAgent /source returned HTTP ${res.status} for the iOS screen tree.`);
+      }
+      const nodes = parseIosSource(await res.json());
+      if (nodes.length === 0) {
+        throw new Error('The iOS screen tree is empty. Make sure a screen is open in the simulator, then run again.');
+      }
+      return nodes;
+    }
+    throw new Error('The screen tree is not available on native desktop.');
+  }
+
+  /**
+   * Internationalization checks on the visible text of the native screen.
+   * Language tag and text direction need a document, so they do not run here.
+   */
+  async i18nAudit(request: I18nRequest): Promise<I18nIssue[]> {
+    if (this.platform === 'desktop') {
+      throw new Error(
+        'The "i18n" step is not supported on native desktop yet: the desktop driver only sees screenshots, not the screen text. Use i18n on web, Electron, Android, or iOS.',
+      );
+    }
+    const nodes = await this.readNativeTree();
+    return checkI18nText({ ...request, text: nativeTreeText(nodes) });
   }
 
   supportsAi(): boolean {

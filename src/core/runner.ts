@@ -6,6 +6,7 @@ import type { Driver, DriverContext } from '../drivers/base.js';
 import { errorMessage, sleep } from '../drivers/util.js';
 import { createAiUsageSession, runWithAiUsage, summarizeAiUsage, type UsageCollector } from './ai.js';
 import { formatA11yIssues } from './a11y.js';
+import { formatI18nIssues, i18nNeedsLocale } from './i18n.js';
 import type { CacheData } from './cache.js';
 import { diagnoseRun } from './diagnose.js';
 import { recordHistory } from './health.js';
@@ -60,6 +61,10 @@ export interface RunOptions {
   browser?: BrowserName;
   /** Viewport override for web and Electron tests. */
   viewport?: ViewportConfig;
+  /** Locale override for web tests, for example "de-DE". */
+  locale?: string;
+  /** Time zone override for web tests, for example "Europe/Berlin". */
+  timezone?: string;
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   /** Use a configured AI model to diagnose a failed run (adds result.diagnosis). */
@@ -153,6 +158,8 @@ export async function executeStep(
     runStartedAt?: number;
     /** Base URL for relative `request` steps. */
     baseUrl?: string;
+    /** Effective test locale, used by the i18n step when the step has none. */
+    locale?: string;
   } = {},
 ): Promise<StepOutcome> {
   // Fill {{name}} values captured by earlier query / email / sms steps.
@@ -392,6 +399,33 @@ export async function executeStep(
       await required(driver, 'unmock', 'unmock', platform).call(driver, step.url);
       return { detail: step.url ? 'network mock removed' : 'all network mocks removed' };
     }
+    case 'i18n': {
+      if (opts.dryRun) return { detail: 'simulated internationalization check' };
+      if (platform === 'desktop') {
+        throw new Error(
+          'The "i18n" step is not supported on native desktop yet: the desktop driver only sees screenshots, not the screen text. Use i18n on web, Electron, Android, or iOS.',
+        );
+      }
+      const locale = step.locale ?? opts.locale;
+      if (i18nNeedsLocale(step) && !locale) {
+        throw new Error('The "i18n" step needs a locale for date, number, or currency checks. Add locale to the test (or --locale), or set i18n: { locale: "de-DE" }.');
+      }
+      const issues = await required(driver, 'i18nAudit', 'i18n', platform).call(driver, {
+        ...(locale ? { locale } : {}),
+        ...(step.untranslated !== undefined ? { untranslated: step.untranslated } : {}),
+        ...(step.date !== undefined ? { date: step.date } : {}),
+        ...(step.dateStyle !== undefined ? { dateStyle: step.dateStyle } : {}),
+        ...(step.number !== undefined ? { number: step.number } : {}),
+        ...(step.currency !== undefined ? { currency: step.currency } : {}),
+        ...(step.ignore !== undefined ? { ignore: step.ignore } : {}),
+        ...(step.pseudo !== undefined ? { pseudo: step.pseudo } : {}),
+        ...(step.direction !== undefined ? { direction: step.direction } : {}),
+      });
+      if (issues.length > 0) {
+        throw new Error(`Internationalization check found ${issues.length} issue(s):\n${formatI18nIssues(issues)}`);
+      }
+      return { detail: `no i18n issues found${locale ? ` (${locale})` : ''}` };
+    }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
       if (platform !== 'web' && platform !== 'electron') {
@@ -451,12 +485,14 @@ export function lastFailureFile(cwd = process.cwd()): string {
 }
 
 /** Resolve defaults once for both execution and comparisons with saved runs. */
-export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, 'browser' | 'viewport' | 'profile'> {
+export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, 'browser' | 'viewport' | 'profile' | 'locale' | 'timezone'> {
   const web = spec.platform === 'web' || spec.platform === 'electron';
   return {
     browser: web ? opts.browser ?? spec.browser ?? 'chromium' : undefined,
     viewport: web ? opts.viewport ?? spec.target.viewport ?? { width: 1280, height: 800 } : undefined,
     profile: opts.profile,
+    locale: spec.platform === 'web' ? opts.locale ?? spec.locale : undefined,
+    timezone: spec.platform === 'web' ? opts.timezone ?? spec.timezone : undefined,
   };
 }
 
@@ -466,6 +502,8 @@ export function specFingerprint(
   browser?: BrowserName,
   viewport?: ViewportConfig,
   profile?: string,
+  locale?: string,
+  timezone?: string,
 ): string {
   const payload = {
     file: spec.file,
@@ -476,6 +514,8 @@ export function specFingerprint(
     browser: browser ?? null,
     viewport: viewport ?? null,
     profile: profile ?? null,
+    locale: locale ?? null,
+    timezone: timezone ?? null,
     timeoutMs: spec.timeoutMs ?? 15000,
     tags: spec.tags ?? [],
     vars: spec.vars ?? {},
@@ -503,6 +543,8 @@ function recordLastFailure(cwd: string, result: RunResult): void {
     ...(result.viewport ? { viewport: result.viewport } : {}),
     ...(result.profile ? { profile: result.profile } : {}),
     ...(result.caseLabel ? { caseLabel: result.caseLabel } : {}),
+    ...(result.locale ? { locale: result.locale } : {}),
+    ...(result.timezone ? { timezone: result.timezone } : {}),
   };
   const file = lastFailureFile(cwd);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -545,7 +587,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
     if (logs.length > 200) logs.shift();
     opts.onLog?.(line);
   };
-  const { browser, viewport } = runSettings(spec, opts);
+  const { browser, viewport, locale, timezone } = runSettings(spec, opts);
   const target = opts.viewport ? { ...spec.target, viewport: opts.viewport } : spec.target;
   const ctx: DriverContext = {
     runDir,
@@ -554,6 +596,8 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
     headed: !!opts.headed,
     video: !!opts.video,
     browser,
+    ...(locale ? { locale } : {}),
+    ...(timezone ? { timezoneId: timezone } : {}),
     trace: !!opts.trace,
     onLog: emitLog,
   };
@@ -588,10 +632,12 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   };
   if (browser) result.browser = browser;
   if (viewport) result.viewport = viewport;
+  if (locale) result.locale = locale;
+  if (timezone) result.timezone = timezone;
   if (spec.tags && spec.tags.length > 0) result.tags = [...spec.tags];
   if (spec.caseLabel) result.caseLabel = spec.caseLabel;
   if (opts.profile) result.profile = opts.profile;
-  result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile);
+  result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile, locale, timezone);
 
   // AI steps are never replayed from a cache: every run calls the driver for real.
   if (opts.cache === true || spec.cache === true) {
@@ -636,6 +682,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
           redactor,
           runStartedAt: startedAt.getTime(),
           baseUrl,
+          ...(locale ? { locale } : {}),
         });
         // Captured values marked secret (query / email / sms) are hidden from now on.
         if (hasSecret(plan.step) && outcome.value !== undefined) {

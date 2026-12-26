@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chatJson, recordAiCall, resolveAiConfig } from '../core/ai.js';
 import { auditAccessibility, type A11yIssue } from '../core/a11y.js';
+import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
 import { knowledgeSection } from '../core/knowledge.js';
 import { memorySection } from '../core/memory.js';
 import { readPerformance, type PerformanceMetrics } from '../core/performance.js';
@@ -54,6 +55,8 @@ export class PageDriver implements Driver {
       this.browser = await this.pw[browserName].launch({ headless: !ctx.headed });
       this.context = await this.browser.newContext({
         viewport,
+        ...(ctx.locale ? { locale: ctx.locale } : {}),
+        ...(ctx.timezoneId ? { timezoneId: ctx.timezoneId } : {}),
         ...(ctx.video ? { recordVideo: { dir: videoDir, size: viewport } } : {}),
       });
       if (ctx.trace) {
@@ -396,6 +399,19 @@ Choose the candidate that best matches what the old selector or the page should 
 
   async a11yAudit(rules?: string[]): Promise<A11yIssue[]> {
     return await auditAccessibility(this.needPage(), rules);
+  }
+
+  async i18nAudit(request: I18nRequest): Promise<I18nIssue[]> {
+    const page = await this.needPage().evaluate(() => ({
+      lang: document.documentElement.getAttribute('lang') ?? '',
+      dir:
+        document.documentElement.dir ||
+        window.getComputedStyle(document.documentElement).direction ||
+        document.body?.dir ||
+        '',
+      text: String(document.body?.innerText ?? '').slice(0, 20000),
+    }));
+    return checkI18nText({ ...request, lang: page.lang, dir: page.dir, text: page.text });
   }
 
   async performance(): Promise<PerformanceMetrics> {

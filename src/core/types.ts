@@ -34,6 +34,13 @@ export interface TargetConfig {
   viewport?: ViewportConfig;
 }
 
+export interface I18nCurrency {
+  amount: number;
+  code: string;
+}
+
+export type I18nDateStyle = 'short' | 'medium' | 'long' | 'full';
+
 export interface VisualClip {
   x: number;
   y: number;
@@ -81,6 +88,20 @@ export type Step =
       abort?: boolean;
     }
   | { kind: 'unmock'; url?: string }
+  | {
+      kind: 'i18n';
+      locale?: string;
+      untranslated?: boolean;
+      date?: string;
+      dateStyle?: I18nDateStyle;
+      number?: number;
+      currency?: I18nCurrency;
+      ignore?: string[];
+      /** Check that the page shows pseudo-localized text. */
+      pseudo?: boolean;
+      /** Expected page text direction. Default: rtl for RTL locales, else ltr. */
+      direction?: 'ltr' | 'rtl';
+    }
   | { kind: 'a11y'; rules?: string[] }
   | {
       kind: 'performance';
@@ -117,6 +138,10 @@ export interface TestSpec {
   tags?: string[];
   /** Browser for web tests. Default chromium. */
   browser?: BrowserName;
+  /** Browser language for web tests, for example "de-DE". */
+  locale?: string;
+  /** Browser time zone for web tests, for example "Europe/Berlin". */
+  timezone?: string;
   /** Values for {{name}} templates. */
   vars?: Record<string, string>;
   /** Data-driven cases: each case is a set of variable values. */
@@ -223,6 +248,10 @@ export interface RunResult {
   browser?: BrowserName;
   /** Viewport used for a web run. */
   viewport?: ViewportConfig;
+  /** Locale used for a web run. */
+  locale?: string;
+  /** Time zone used for a web run. */
+  timezone?: string;
   tags?: string[];
   /** Environment profile name, when one was used. */
   profile?: string;

@@ -1,4 +1,5 @@
 import type { A11yIssue } from '../core/a11y.js';
+import type { I18nIssue, I18nRequest } from '../core/i18n.js';
 import type { PerformanceMetrics } from '../core/performance.js';
 import type { AppSnapshot, BrowserName, HealInfo, Platform, TargetConfig, VisualClip } from '../core/types.js';
 
@@ -10,6 +11,10 @@ export interface DriverContext {
   video?: boolean;
   /** Browser for web runs. Default chromium. */
   browser?: BrowserName;
+  /** Browser language for web runs, for example "de-DE". */
+  locale?: string;
+  /** Browser time zone for web runs, for example "Europe/Berlin". */
+  timezoneId?: string;
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   onLog: (line: string) => void;
@@ -59,6 +64,8 @@ export interface Driver {
   unmock?(url?: string): Promise<void>;
   /** Web and Electron: run built-in accessibility checks. */
   a11yAudit?(rules?: string[]): Promise<A11yIssue[]>;
+  /** Web and Electron: run internationalization checks on the page. */
+  i18nAudit?(request: I18nRequest): Promise<I18nIssue[]>;
   /** Web and Electron: read navigation and resource timing. */
   performance?(): Promise<PerformanceMetrics>;
   /** Web and Electron: current URL and visible text, used for failure diagnosis. */

@@ -2,6 +2,23 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — native i18n
+
+- The `i18n` step now runs on Android and iOS. It reads visible text from the native screen tree and runs `untranslated`, `pseudo-locale`, `date-format`, `number-format`, and `currency-format`. `html-lang` and `text-direction` stay web and Electron only. Native desktop returns a clear not-supported error. Native checks were tested with recorded tree fixtures, not on live devices.
+
+## Unreleased — i18n for RTL, pseudo-locales and locale matrices
+
+- `i18n` step: new `text-direction` rule. RTL locales (`ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ug`, `dv`) expect `dir="rtl"`; LTR locales fail on an rtl page. Override with `direction: ltr|rtl`. New `pseudo: true` option with the `pseudo-locale` rule: passes on accented pseudo text (`Çĥéçķöûţ`) or bracket markers (`[!! ... !!]`), fails on plain English.
+- `ruvi run --locales de-DE,ar-SA,he-IL,en-XA` runs a web test once per locale (matrix like `--browser`), with a separate result and fingerprint per locale.
+
+## Unreleased — i18n checks
+
+- New `i18n` step for web and Electron tests. With `locale` set on the test (or in the step, or with `--locale`), it checks the page `<html lang>`, finds untranslated keys and placeholders (`checkout.form.title`, `{{name}}`, `%s`, `[missing: ...]`; skip expected text with `ignore`), and checks that `date`, `number`, and `currency` values appear in the locale format using `Intl`. `untranslated: false` turns off the key scan. Formats a step failure with rule, severity and expected text.
+
+## Unreleased — locale and time zone settings
+
+- Web tests accept `locale` and `timezone` (for example `de-DE` and `Europe/Berlin`), and `ruvi run` accepts `--locale` and `--timezone` to override them. Values are validated, passed to the browser context, recorded in the run result and last-failure record, and included in the run fingerprint, so verify and the replay cache treat a changed locale or time zone as a new setting.
+
 ## Unreleased — release-review correctness fixes
 
 - Fixed dashboard startup and added a report link for each case. The dashboard and MCP now honor `RUVI_PROFILE`.
