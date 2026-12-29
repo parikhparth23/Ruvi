@@ -3,7 +3,56 @@
 This guide covers the features built for daily use and for AI coding agents:
 demo, failure diagnosis, traces, regression tests, fix verification, API
 testing, data-driven cases, accessibility, performance, profiles, watch mode,
-clustering, Playwright export, and baseline approval.
+clustering, Playwright export, baseline approval, and the AI replay cache.
+
+## Replay cache (no model calls)
+
+AI queries can reuse a previous answer when you expect the same app state.
+With `cache: true` in the test or `--cache` on `ruvi run`, RUVI saves query
+answers in `.ruvi/cache/` only after the whole run passes, including its
+`after` steps. Replayed steps show `cached` in the CLI and report.
+Automatic retries always read fresh answers and update the cache on success.
+
+- **Safe by default:** off unless you ask for it.
+- **Invalidates on change:** the key includes the test fingerprint (steps,
+  target, vars, browser, viewport, profile) and the step. Each data row
+  and browser keeps its own answers, even when you switch back and forth.
+- **Queries only:** actions and assertions always run live. Tests with secrets
+  skip replay and storage. A cached answer can become stale if the app changes.
+- **Never in checks:** dry runs, `ruvi verify`, `ruvi reproduce`, and
+  `ruvi regression create` never read or fill the cache.
+- Run `ruvi cache clear` after an app change, or `ruvi cache clear tests/checkout.yaml`
+  to clear all saved answers for just that file. Use `--no-cache` for one run.
+
+```bash
+ruvi run tests/checkout.yaml --cache   # first run: model calls, cache filled
+ruvi run tests/checkout.yaml --cache   # same test: reuse query answers
+ruvi cache clear                       # after the app changes
+```
+
+## Run memory
+
+RUVI writes short facts to `.ruvi/memory.json` and gives the most recent ones
+to the AI as context in `explore`, `generate`, failure diagnosis, selector
+healing, and `--changed --ai`. It remembers:
+
+- failed steps and the first line of the error,
+- healed selectors (`old → new`),
+- tests that pass again with the same data and settings after a saved failure,
+- flaky flips and explore findings,
+- your own notes.
+
+```bash
+ruvi memory list                      # show entries with short ids
+ruvi memory add "Use the staging tenant for coupons"
+ruvi memory forget 3f2a9c1b             # forget one entry by id or text
+ruvi memory clear                     # forget everything
+```
+
+If several entries match, use a unique ID. An ambiguous match leaves memory unchanged.
+
+Secrets are not written to memory: values marked `secret: true` are masked
+before a run is saved.
 
 ## 1. Try the checkout demo
 
@@ -306,12 +355,56 @@ steps:
   - expectText: "Payment failed"
   - unmock: /api/pay        # remove one mock
   - unmock: all             # remove all mocks (or: - unmock:)
+
+  # Network conditions (web and Electron)
+  - network: 5g                                   # preset: 10 ms, 20 Mbps down, 10 Mbps up
+  - network: 4g                                   # preset: 50 ms, 10 Mbps down, 5 Mbps up
+  - network: fast-wifi                            # preset: 10 ms, 30 Mbps down, 15 Mbps up
+  - network: 3g                                   # preset: 100 ms, 1.6 Mbps down, 750 kbps up
+  - network: slow-wifi                            # preset: 200 ms, 1 Mbps down, 500 kbps up
+  - network: slow-3g                              # preset: 400 ms, 400 kbps down and up
+  - network: 2g                                   # preset: 300 ms, 250 kbps down, 50 kbps up
+  - network: offline                              # no connection (all browsers)
+  - network: airplane                             # airplane mode: no connection (all browsers)
+  - network: { latencyMs: 400 }                   # add 400 ms to every request (chromium)
+  - network: { downloadKbps: 500, uploadKbps: 250 }   # slow connection (chromium)
+  - network: { offline: false, latencyMs: 0 }     # back online with no limits
+  - network: reset                                # clear everything (same as online)
 ```
 
 `url` is a case-insensitive substring/regex pattern with `*` wildcards.
 Mocks apply to browser requests on web and Electron (Playwright routing).
 `delayMs` delays the response; `abort: true` fails the request like a network
 error. `unmock` removes mocks.
+
+`network` changes the real network of the browser page. Use `offline`,
+`airplane`, or `{ offline: true }` to test offline states and error messages.
+`latencyMs`, `downloadKbps`, and `uploadKbps` make the page slow so you can
+test loading states, timeouts, and retries.
+
+Presets for common connections:
+
+| Preset | Latency | Download | Upload |
+| --- | --- | --- | --- |
+| `5g` | 10 ms | 20000 kbps | 10000 kbps |
+| `4g` | 50 ms | 10000 kbps | 5000 kbps |
+| `fast-wifi` | 10 ms | 30000 kbps | 15000 kbps |
+| `3g` | 100 ms | 1600 kbps | 750 kbps |
+| `slow-wifi` | 200 ms | 1000 kbps | 500 kbps |
+| `slow-3g` | 400 ms | 400 kbps | 400 kbps |
+| `2g` | 300 ms | 250 kbps | 50 kbps |
+| `offline` | no connection | - | - |
+| `airplane` | no connection (airplane mode) | - | - |
+
+Combine a preset with changes in the object form, for example
+`network: { preset: 4g, latencyMs: 150 }`. `offline: true` in the object form
+wins over preset limits and disables the connection.
+
+Latency and speed limits use Chromium's network emulation, so they work on
+`chromium` web tests only. `offline` and `airplane` work in Chromium, Firefox,
+and WebKit, and in Electron. Send `network: reset` (or `network: online`) before
+the next test step that needs a normal connection. Playwright exports apply
+the same limits and resets, including those in `before` and `after` hooks.
 
 ### Accessibility testing
 
@@ -466,7 +559,7 @@ ruvi export-playwright tests/checkout.yaml --json
 Writes standalone TypeScript tests (`.spec.ts`) for `@playwright/test`. It
 supports deterministic steps: `goto`, `click`, `fill`, `select`, `upload`,
 `download`, `drag`, `press`, `wait`, `expectText`, `expectNotText`,
-`expectVisible`, `expectHidden`, `mock`, `unmock`, `request` (including
+`expectVisible`, `expectHidden`, `mock`, `unmock`, `network`, `request` (including
 `save`/`{{saved}}` templates and expectations), `performance`, `visual`
 (`toHaveScreenshot`), `before`/`after` hooks, `browser`, viewport, `vars`, and
 data-driven `cases` (one `test()` per case). Web tests use the Playwright

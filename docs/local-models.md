@@ -103,7 +103,10 @@ Which one to pick:
 - `ruvi run --heal`: suggests a new selector for a failed web/Electron step.
 
 Deterministic steps (`click`, `fill`, `expectText`, ...) do not need a model.
-AI steps always need the model; RUVI does not replay them from a cache.
+AI steps need the model on the first run. With `cache: true` or `--cache`,
+RUVI can reuse answers to queries when the test and settings match.
+Actions, assertions and tests with secrets always run live. Use `--no-cache` or
+`ruvi cache clear` after an app change.
 
 ## Open-source projects for local vision and image processing
 
