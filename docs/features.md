@@ -353,7 +353,7 @@ wins over preset limits and disables the connection.
 
 Latency and speed limits use Chromium's network emulation, so they work on
 `chromium` web tests only. `offline` and `airplane` work in Chromium, Firefox,
-and WebKit, and in Electron. Send `network: reset` (or `online: true`) before
+and WebKit, and in Electron. Send `network: reset` (or `network: online`) before
 the next test step that needs a normal connection.
 
 ### Accessibility testing

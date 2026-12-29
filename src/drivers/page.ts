@@ -44,6 +44,7 @@ export class PageDriver implements Driver {
   }
 
   async init(target: TargetConfig, specDir: string, ctx: DriverContext): Promise<void> {
+    this.cdp = undefined;
     this.specDir = specDir;
     this.ctx = ctx;
     this.pw = await import('playwright');
@@ -404,14 +405,13 @@ Choose the candidate that best matches what the old selector or the page should 
     const up = conditions.uploadKbps;
     const hasLimits = latency > 0 || down !== undefined || up !== undefined;
 
-    // Chromium supports latency and speed limits through CDP. Reset old CDP
-    // emulation first so context.setOffline does not fight with it.
+    // Reset page-specific limits before restoring context-wide connectivity.
+    // A detached session must fail the step instead of reporting a false reset.
     if (!hasLimits) {
       if (this.cdp) {
-        await this.cdp
-          .send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
-          .catch(() => undefined);
-        return;
+        await this.cdp.send('Network.emulateNetworkConditions', {
+          offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+        });
       }
       await context.setOffline(offline);
       return;
@@ -420,14 +420,17 @@ Choose the candidate that best matches what the old selector or the page should 
     if (this.platform !== 'web' || (this.ctx.browser && this.ctx.browser !== 'chromium')) {
       throw new Error('Network latency and speed limits are only supported on chromium web tests. Use offline: true for other browsers.');
     }
-    if (!this.cdp) this.cdp = await context.newCDPSession(this.needPage());
-    await this.cdp.send('Network.enable');
+    await context.setOffline(false);
+    if (!this.cdp) {
+      this.cdp = await context.newCDPSession(this.needPage());
+      await this.cdp.send('Network.enable');
+    }
     await this.cdp.send('Network.emulateNetworkConditions', {
       offline,
       latency,
       // CDP uses bytes per second; -1 turns a limit off.
-      downloadThroughput: down === undefined ? -1 : Math.max(1, Math.round((down * 1024) / 8)),
-      uploadThroughput: up === undefined ? -1 : Math.max(1, Math.round((up * 1024) / 8)),
+      downloadThroughput: down === undefined ? -1 : Math.max(1, Math.round((down * 1000) / 8)),
+      uploadThroughput: up === undefined ? -1 : Math.max(1, Math.round((up * 1000) / 8)),
     });
   }
 

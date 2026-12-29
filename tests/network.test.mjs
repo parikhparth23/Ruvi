@@ -125,3 +125,47 @@ test('network step gives a clear error on a platform without network support', a
     /"network" step is not supported on "android"/,
   );
 });
+
+test('network transitions remove limits, change offline state and surface reset errors', async () => {
+  const { PageDriver } = await import('../dist/drivers/page.js');
+  const driver = new PageDriver('web');
+  const offline = [];
+  const limits = [];
+  let disconnected = false;
+  driver.ctx = { browser: 'chromium' };
+  driver.page = {};
+  driver.context = {
+    async setOffline(value) { offline.push(value); },
+    async newCDPSession() {
+      return { async send(method, values) {
+        if (disconnected) throw new Error('target closed');
+        if (method === 'Network.emulateNetworkConditions') limits.push(values);
+      } };
+    },
+  };
+  await driver.network({ offline: true });
+  await driver.network({ downloadKbps: 1000, uploadKbps: 250 });
+  await driver.network({ offline: true });
+  await driver.network({});
+  assert.deepEqual(offline, [true, false, true, false]);
+  assert.equal(limits[0].downloadThroughput, 125000);
+  assert.equal(limits[0].uploadThroughput, 31250);
+  assert.equal(limits[1].downloadThroughput, -1);
+  await driver.network({ latencyMs: 50 });
+  disconnected = true;
+  await assert.rejects(driver.network({}), /target closed/);
+});
+
+test('Chromium can reconnect after offline, throttle, offline and reset', async t => {
+  const { PageDriver } = await import('../dist/drivers/page.js');
+  const driver = new PageDriver('web');
+  t.after(() => driver.close());
+  await driver.init({}, process.cwd(), { artifactsDir: process.cwd(), timeoutMs: 5000, onLog() {} });
+  const online = () => driver.page.evaluate(() => navigator.onLine);
+  for (const [conditions, expected] of [
+    [{ offline: true }, false], [{ latencyMs: 40 }, true], [{ offline: true }, false], [{}, true],
+  ]) {
+    await driver.network(conditions);
+    assert.equal(await online(), expected);
+  }
+});
