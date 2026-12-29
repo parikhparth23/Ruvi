@@ -1065,23 +1065,10 @@ function expandSteps(
 }
 
 /** Optionally collect the absolute paths of all modules read during expansion. */
-export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
+export function loadSpec(file: string, dependencies?: Set<string>, cwd = process.cwd()): TestSpec {
   if (!fs.existsSync(file)) throw new Error(`Test file not found: ${file}`);
   const text = fs.readFileSync(file, 'utf8');
   const spec = parseSpec(text, file);
-  // Fake data from `ruvi data` (.ruvi/data.json) fills {{user1.email}} and similar.
-  // Values set in the test file itself always win.
-  const dataVars = loadDataVars(process.cwd());
-  if (Object.keys(dataVars).length > 0) {
-    const merged: Record<string, string> = { ...dataVars, ...(spec.vars ?? {}) };
-    spec.vars = merged;
-    if (!spec.cases) {
-      spec.steps = substituteDeep(spec.steps, merged) as Step[];
-      spec.target = substituteDeep(spec.target, merged) as TargetConfig;
-      if (spec.before) spec.before = substituteDeep(spec.before, merged) as Step[];
-      if (spec.after) spec.after = substituteDeep(spec.after, merged) as Step[];
-    }
-  }
   if (spec.steps.some((s) => s.kind === 'use')) {
     let rawSteps: unknown;
     try {
@@ -1097,6 +1084,28 @@ export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
     if (expanded.length === 0) throw new Error(`${file}: the steps list is empty after expanding modules.`);
     spec.steps = expanded.map((step, i) => parseStep(step, i));
     if (secrets.size > 0) spec.secrets = [...secrets].filter((v) => v.length > 0);
+  }
+  // Resolve module templates first. Only referenced defaults belong to the spec:
+  // regenerating unrelated fake data must not invalidate saved verification hashes.
+  const templates = JSON.stringify([spec.target, spec.before, spec.steps, spec.after, spec.vars, spec.cases]);
+  if (templates.includes('{{')) {
+    const defaults = loadDataVars(cwd);
+    const used: Record<string, string> = {};
+    for (const [, key] of templates.matchAll(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g)) {
+      if (Object.hasOwn(defaults, key) && !Object.hasOwn(spec.vars ?? {}, key)) used[key] = defaults[key];
+    }
+    if (Object.keys(used).length) {
+      const vars = { ...used, ...spec.vars };
+      spec.vars = vars;
+      if (spec.cases) {
+        spec.cases = substituteDeep(spec.cases, vars) as TestSpec['cases'];
+      } else {
+        spec.steps = substituteDeep(spec.steps, vars) as Step[];
+        spec.target = substituteDeep(spec.target, vars) as TargetConfig;
+        if (spec.before) spec.before = substituteDeep(spec.before, vars) as Step[];
+        if (spec.after) spec.after = substituteDeep(spec.after, vars) as Step[];
+      }
+    }
   }
   return spec;
 }

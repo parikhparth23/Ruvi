@@ -91,7 +91,8 @@ export function generateFakeData(opts: GenerateDataOptions = {}): FakeData {
   const orderCount = opts.orders ?? 1;
   const currency = (opts.currency ?? 'USD').toUpperCase();
   const rand = rng(seed);
-  const now = Date.now();
+  // Fixture timestamps must be reproducible even when the data is regenerated later.
+  const referenceDate = Date.UTC(2025, 0, 1);
 
   const users: FakeUser[] = [];
   for (let i = 1; i <= userCount; i++) {
@@ -134,11 +135,11 @@ export function generateFakeData(opts: GenerateDataOptions = {}): FakeData {
       total: Math.round((product?.price ?? 0) * quantity * 100) / 100,
       currency,
       status: pick(rand, ORDER_STATUS),
-      createdAt: new Date(now - Math.floor(rand() * 30) * 86_400_000).toISOString(),
+      createdAt: new Date(referenceDate - Math.floor(rand() * 30) * 86_400_000).toISOString(),
     });
   }
 
-  return { seed, generatedAt: new Date(now).toISOString(), users, products, orders };
+  return { seed, generatedAt: new Date().toISOString(), users, products, orders };
 }
 
 /** Flat {{name}} variables for steps: user1.email, product1.price, order1.id, and totals. */

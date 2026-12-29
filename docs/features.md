@@ -31,7 +31,8 @@ steps:
 | `data.users`, `data.products`, `data.orders`, `data.seed` | `3`, `5`, `2`, `7` |
 
 - Offline and local: plain random data, no model call.
-- Deterministic for `--seed`, so a failure can be repeated.
+- A seed reproduces all template values. Order dates use January 1, 2025 UTC
+  as a fixed reference. The file's `generatedAt` records when it was written.
 - Test `vars` and `cases` win over data values.
 - `--currency` sets the currency code (default `USD`). `--out file` writes
   elsewhere and `--json` prints the full data.

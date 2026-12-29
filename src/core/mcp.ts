@@ -217,7 +217,7 @@ async function callTool(name: string, args: Record<string, any>, cwd: string): P
       for (const file of files) {
         const rel = path.relative(cwd, file);
         try {
-          const spec = loadSpec(file);
+          const spec = loadSpec(file, undefined, cwd);
           lines.push(`- ${spec.name} (${spec.platform}) — ${rel}`);
         } catch (err) {
           lines.push(`- INVALID ${rel}: ${errorText(err)}`);

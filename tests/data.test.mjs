@@ -13,13 +13,12 @@ function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ruvi-data-'));
 }
 
-test('fake data is deterministic for a seed and flat vars have the expected shape', () => {
+test('fake data is deterministic for a seed and flat vars have the expected shape', t => {
+  const clock = t.mock.method(Date, 'now', () => 1710000000000);
   const a = generateFakeData({ users: 2, products: 2, orders: 2, seed: 42, currency: 'eur' });
+  clock.mock.mockImplementation(() => 1810000000000);
   const b = generateFakeData({ users: 2, products: 2, orders: 2, seed: 42, currency: 'eur' });
-  assert.deepEqual(
-    { users: a.users, products: a.products, orders: a.orders.map((o) => ({ ...o, createdAt: '' })) },
-    { users: b.users, products: b.products, orders: b.orders.map((o) => ({ ...o, createdAt: '' })) },
-  );
+  assert.deepEqual(flattenData(a), flattenData(b));
   assert.equal(a.users.length, 2);
   assert.equal(a.products.length, 2);
   assert.equal(a.orders.length, 2);
@@ -99,10 +98,34 @@ test('ruvi data validates its options', () => {
   const bad = (args) => spawnSync(process.execPath, [CLI, 'data', ...args], { cwd, encoding: 'utf8' });
   assert.match(bad(['--users', '-1']).stderr, /needs a value|whole number/);
   assert.match(bad(['--users', '2.5']).stderr, /whole number/);
+  assert.match(bad(['--sead', '7']).stderr, /Unexpected argument/);
+  assert.equal(fs.existsSync(dataFile(cwd)), false);
   assert.match(bad(['--seed', 'x']).stderr, /--seed/);
   assert.match(bad(['--currency', 'eu']).stderr, /3-letter code/);
   assert.match(bad(['--users', '0', '--products', '0', '--orders', '0']).stderr, /at least one/);
   const json = bad(['--users', '1', '--products', '0', '--orders', '0', '--seed', '5', '--json']);
   assert.equal(json.status, 0, json.stderr);
   assert.equal(JSON.parse(json.stdout).users.length, 1);
+});
+
+test('project data respects case overrides, modules and the caller project root', async () => {
+  const { expandSpecCases } = await import('../dist/core/spec.js');
+  const cwd = tmpDir();
+  const saved = writeData(dataFile(cwd), generateFakeData({ seed: 4 }));
+  const file = path.join(cwd, 'example.yaml');
+  const load = () => loadSpec(file, undefined, cwd);
+  fs.writeFileSync(file, 'platform: web\nsteps:\n  - wait: 1\n');
+  assert.equal(load().vars, undefined);
+  fs.mkdirSync(path.join(cwd, 'modules'));
+  fs.writeFileSync(path.join(cwd, 'modules', 'show.yaml'), 'steps:\n  - expectText: "{{user1.email}}"\n');
+  fs.writeFileSync(file, [
+    'platform: web', 'cases:', '  - caseName: generated',
+    '  - caseName: custom', '    user1.email: local',
+    'before:', '  - expectText: "{{product1.name}}"', 'steps:', '  - use: show',
+  ].join('\n'));
+  const [a, b] = expandSpecCases(load());
+  assert.equal(a.steps[0].text, saved.vars['user1.email']);
+  assert.equal(a.before[0].text, saved.vars['product1.name']);
+  assert.equal(b.steps[0].text, 'local');
+  assert.equal(a.vars['order1.id'], undefined);
 });

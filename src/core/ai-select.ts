@@ -28,7 +28,7 @@ function summarizeTests(files: string[], cwd: string): TestSummary[] {
   const out: TestSummary[] = [];
   for (const file of files) {
     try {
-      const spec = loadSpec(file);
+      const spec = loadSpec(file, undefined, cwd);
       out.push({
         file: norm(path.relative(cwd, file)),
         name: spec.name,

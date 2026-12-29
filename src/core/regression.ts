@@ -474,7 +474,7 @@ export async function createRegressionFromContext(
       if (!matchesGeneratedTest(cwd, existing)) {
         reason = 'the saved test has changed since it was generated';
       } else if (existing.reproduction) {
-        const spec = applyProfile(loadSpec(file), active.profile);
+        const spec = applyProfile(loadSpec(file, undefined, cwd), active.profile);
         const settings = runSettings(spec, { ...opts, profile: active.name });
         if (!matchesReproduction(cwd, existing, spec, settings)) {
           reason = 'the saved result belongs to different test settings';
@@ -723,7 +723,7 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
   const profileName = opts.profile ?? lf.profile ?? previous?.profile ?? '';
   const active = activateProfile(cwd, profileName);
   try {
-    const baseSpec = loadSpec(fileAbs);
+    const baseSpec = loadSpec(fileAbs, undefined, cwd);
     const baseExpanded = expandSpecCases(baseSpec);
     const label = lf.caseLabel ?? previous?.caseLabel;
     const candidates = label ? baseExpanded.filter((s) => s.caseLabel === label) : baseExpanded;
@@ -917,7 +917,7 @@ export async function verifyBetween(
     for (const t of selection.tests) {
       const fileAbs = path.resolve(cwd, t.file);
       // Data-driven tests must run every case, just like "ruvi run".
-      const cases = expandSpecCases(loadSpec(fileAbs)).map((s) => applyProfile(s, active.profile));
+      const cases = expandSpecCases(loadSpec(fileAbs, undefined, cwd)).map((s) => applyProfile(s, active.profile));
       for (const spec of cases) {
         const run = await runSpec(spec, {
           cwd,

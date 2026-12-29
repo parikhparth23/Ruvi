@@ -1179,6 +1179,7 @@ function dataCmd(args: string[]): void {
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error('--currency needs a 3-letter code such as USD or EUR.');
   const json = takeFlag(args, '--json');
   const out = path.resolve(cwd, takeOption(args, '--out') ?? dataFile(cwd));
+  if (args.length) throw new Error("Unexpected argument for ruvi data: " + args[0]);
   const data = generateFakeData({ users, products, orders, seed, currency });
   const saved = writeData(out, data);
   if (json) {
@@ -1637,7 +1638,7 @@ Usage:
   ruvi record <url> [options]         Record clicks and typing into a YAML test
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
-  ruvi memory [list | add "note" | forget <id|text> | clear]   What RUVI learned from past runs
+  ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
   ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   Write fake test data (.ruvi/data.json)
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context

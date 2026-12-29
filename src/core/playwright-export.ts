@@ -415,7 +415,7 @@ export function exportToPlaywright(
   const used = new Set<string>();
   for (const file of files) {
     try {
-      const spec = loadSpec(file);
+      const spec = loadSpec(file, undefined, cwd);
       const code = exportSpecToPlaywright(spec);
       const base = `${path.basename(file).replace(/\.(ya?ml|txt)$/i, '')}.spec.ts`;
       let name = base;
