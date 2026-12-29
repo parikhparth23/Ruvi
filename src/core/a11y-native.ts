@@ -243,3 +243,20 @@ export function filterNativeIssues(issues: A11yIssue[], rules?: string[]): A11yI
   const allowed = new Set(rules.map((r) => r.toLowerCase()));
   return issues.filter((issue) => allowed.has(issue.rule));
 }
+
+/** Visible text and labels from a native tree, joined for text checks. */
+export function nativeTreeText(nodes: NativeNode[]): string {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    if (node.role === 'Application') continue; // The WDA app name is not a screen label.
+    for (const value of [node.text, node.label]) {
+      const clean = (value ?? '').replace(/\s+/g, ' ').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    }
+  }
+  return out.join(' ');
+}

@@ -170,7 +170,7 @@ ruvi mcp                          # MCP server on stdio
 
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
 `--diagnose`, `--heal`, `--cache` / `--no-cache`, `--tags smoke`, `--browser chromium,firefox,webkit`,
-`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--timezone Europe/Berlin`,
+`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--locales de-DE,ar-SA,he-IL,en-XA`, `--timezone Europe/Berlin`,
 `--update-baselines`, `--require-baselines`, `--visual-note` (shares mismatched screenshots with your model),
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
@@ -219,6 +219,7 @@ steps:
   - network: { latencyMs: 400, downloadKbps: 500, uploadKbps: 250 }   # custom limits
   - network: reset                # back online with no limits
   - a11y: {}                     # options: rules, ignore, wcag: A|AA, exclude
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }   # needs locale: de-DE
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in
   - email: { name: otp, subject: "code", regex: "([0-9]{6})" }

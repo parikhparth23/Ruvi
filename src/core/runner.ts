@@ -8,6 +8,7 @@ import { createAiUsageSession, runWithAiUsage, summarizeAiUsage, type UsageColle
 import { formatA11yIssues } from './a11y.js';
 import { cacheFile, loadCache, pruneCache, saveCache, stepCacheKey, type CacheData } from './cache.js';
 import { describeNetwork, networkParts } from './network.js';
+import { formatI18nIssues, i18nNeedsLocale } from './i18n.js';
 import { diagnoseRun } from './diagnose.js';
 import { recordHistory } from './health.js';
 import { runMaestro } from './maestro.js';
@@ -66,7 +67,7 @@ export interface RunOptions {
   browser?: BrowserName;
   /** Viewport override for web and Electron tests. */
   viewport?: ViewportConfig;
-  /** Locale override for web tests, for example "de-DE". */
+  /** Locale for web contexts and i18n checks, for example "de-DE". */
   locale?: string;
   /** Time zone override for web tests, for example "Europe/Berlin". */
   timezone?: string;
@@ -167,6 +168,8 @@ export async function executeStep(
     baseUrl?: string;
     /** Optional AI note that describes a visual mismatch (baseline, current). */
     visualNote?: (baseline: Buffer, current: Buffer) => Promise<string | undefined>;
+    /** Effective test locale, used by the i18n step when the step has none. */
+    locale?: string;
   } = {},
 ): Promise<StepOutcome> {
   // Fill {{name}} values captured by earlier query / email / sms steps.
@@ -444,6 +447,33 @@ export async function executeStep(
       if (!step.preset && parts.length === 0) return { detail: 'network conditions reset' };
       return { detail: describeNetwork(step, step.preset) };
     }
+    case 'i18n': {
+      if (opts.dryRun) return { detail: 'simulated internationalization check' };
+      if (platform === 'desktop') {
+        throw new Error(
+          'The "i18n" step is not supported on native desktop yet: the desktop driver only sees screenshots, not the screen text. Use i18n on web, Electron, Android, or iOS.',
+        );
+      }
+      const locale = step.locale ?? opts.locale;
+      if (i18nNeedsLocale(step) && !locale) {
+        throw new Error('The "i18n" step needs a locale for date, number, or currency checks. Add locale to the test (or --locale), or set i18n: { locale: "de-DE" }.');
+      }
+      const issues = await required(driver, 'i18nAudit', 'i18n', platform).call(driver, {
+        ...(locale ? { locale } : {}),
+        ...(step.untranslated !== undefined ? { untranslated: step.untranslated } : {}),
+        ...(step.date !== undefined ? { date: step.date } : {}),
+        ...(step.dateStyle !== undefined ? { dateStyle: step.dateStyle } : {}),
+        ...(step.number !== undefined ? { number: step.number } : {}),
+        ...(step.currency !== undefined ? { currency: step.currency } : {}),
+        ...(step.ignore !== undefined ? { ignore: step.ignore } : {}),
+        ...(step.pseudo !== undefined ? { pseudo: step.pseudo } : {}),
+        ...(step.direction !== undefined ? { direction: step.direction } : {}),
+      });
+      if (issues.length > 0) {
+        throw new Error(`Internationalization check found ${issues.length} issue(s):\n${formatI18nIssues(issues)}`);
+      }
+      return { detail: `no i18n issues found${locale ? ` (${locale})` : ''}` };
+    }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
       const issues = await required(driver, 'a11yAudit', 'a11y', platform).call(driver, {
@@ -511,7 +541,7 @@ export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, '
     browser: web ? opts.browser ?? spec.browser ?? 'chromium' : undefined,
     viewport: web ? opts.viewport ?? spec.target.viewport ?? { width: 1280, height: 800 } : undefined,
     profile: opts.profile,
-    locale: spec.platform === 'web' ? opts.locale ?? spec.locale : undefined,
+    locale: ['web', 'electron', 'android', 'ios'].includes(spec.platform) ? opts.locale ?? spec.locale : undefined,
     timezone: spec.platform === 'web' ? opts.timezone ?? spec.timezone : undefined,
   };
 }
@@ -720,6 +750,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
             opts.visualNote !== true
               ? undefined
               : describeVisualChange,
+          ...(locale ? { locale } : {}),
         });
         // Captured values marked secret (query / email / sms) are hidden from now on.
         if (hasSecret(plan.step) && outcome.value !== undefined) {

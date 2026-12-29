@@ -205,6 +205,17 @@ are part of the run fingerprint: a change to `locale` or `timezone` makes
 Playwright exports include both settings from the test file.
 
 
+Add an `i18n` step to check page language, text direction, untranslated text,
+pseudo-localized text, and locale formats (see
+[features.md](features.md#internationalization-checks-i18n)):
+
+```yaml
+locale: de-DE
+steps:
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
+```
+
+
 ## Visual diff
 
 ```yaml

@@ -2,7 +2,7 @@
 
 This guide covers the features built for daily use and for AI coding agents:
 demo, failure diagnosis, traces, regression tests, fix verification, API
-testing, data-driven cases, accessibility, performance, profiles, watch mode,
+testing, data-driven cases, accessibility, internationalization, performance, profiles, watch mode,
 clustering, Playwright export, baseline approval, and the AI replay cache.
 
 ## Replay cache (no model calls)
@@ -458,6 +458,115 @@ Latency and speed limits use Chromium's network emulation, so they work on
 and WebKit, and in Electron. Send `network: reset` (or `network: online`) before
 the next test step that needs a normal connection. Playwright exports apply
 the same limits and resets, including those in `before` and `after` hooks.
+
+### Internationalization checks (`i18n`)
+
+Set `locale` on the test, then add an `i18n` step. The step
+checks the page language, looks for untranslated keys or placeholders, and
+checks that dates, numbers, and currency use the locale format.
+
+For web tests, `locale` sets the browser language and `timezone` sets the
+browser time zone. On Electron, `locale` or `--locale` sets the language and
+format the check expects. Configure the app language separately. The operating
+system settings stay unchanged.
+
+```yaml
+platform: web
+locale: de-DE
+timezone: Europe/Berlin
+target:
+  url: https://shop.example.com/checkout
+steps:
+  - i18n: {}                                  # html lang + untranslated scan
+  - i18n: de-DE                               # same, with an explicit locale
+  - i18n:
+      date: "2026-12-31"                       # page must show 31.12.2026 (de-DE)
+      number: 1234.5                         # accepts 1.234,5 or 1.234,50
+      currency: { amount: 1234.5, code: EUR }   # page must show 1.234,50 €
+      ignore: ["demo.app", "v1.2"]            # text that is not a missing key
+```
+
+Rules: `html-lang` (page lang matches the locale), `text-direction` (page
+`dir` matches the locale), `pseudo-locale` (pseudo-localized text is shown),
+`untranslated` (raw keys such as `checkout.form.title`, `{{name}}`, `%s`,
+`[missing: ...]`), `date-format`, `number-format`, `currency-format`. The step
+fails when it finds an issue and lists each rule, severity and message. It
+passes with `no i18n issues found (de-DE)`.
+
+#### Right-to-left languages
+
+RTL locales (`ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ug`, `dv`) expect the
+page direction `rtl`. RUVI reads the document direction and fails with
+`text-direction` when the page stays left-to-right. LTR locales fail when the
+page sets `dir="rtl"`. Override the expectation with `direction`:
+
+```yaml
+locale: ar-SA
+steps:
+  - i18n: {}                     # ar-SA expects rtl
+  - i18n: { direction: ltr }     # force ltr for this step
+```
+
+Run one test across locales from the command line:
+
+```bash
+ruvi run tests/checkout.yaml --locales de-DE,ar-SA,he-IL,en-XA
+ruvi run tests/checkout.yaml --locale ar-SA
+```
+
+The `--locales` matrix runs the test once per locale (like `--browser`),
+records `locale` in each result, and gives each run a different fingerprint.
+`--locales` needs web tests.
+
+#### Pseudo-locales
+
+Add `pseudo: true` to the `i18n` step to check that the page really shows
+pseudo-localized text. The check passes when the text has accented pseudo
+letters (for example `Çĥéçķöûţ`) or bracket markers (`[!! ... !!]`). Plain
+English text fails with `pseudo-locale`. Turn on the pseudo locale in the app
+(usually `en-XA` or `ar-XB`), pass `--locale en-XA` (or `locale: en-XA`), then:
+
+```yaml
+steps:
+  - i18n: { pseudo: true }
+```
+
+Pseudo runs also use the untranslated scan, so raw keys and `{{name}}`
+placeholders are still caught. `untranslated: false` turns that scan off.
+
+- The checks use local `Intl` formatting and need no model call.
+- A number may have extra trailing fractional zeros. Currency uses the
+  precision of the currency code, such as two decimal places for USD.
+- The step locale wins over the test `locale` (which you can also set with
+  `ruvi run --locale`).
+- `date-format`, `number-format`, and `currency-format` need a locale. The
+  untranslated scan can also run without one. Use an ISO calendar date such as
+  `2026-12-31`. Set `dateStyle` to require a particular format.
+- `untranslated: false` turns off the key scan for a step that shows raw
+  data on purpose.
+- Domain names, file names, and version numbers are skipped in the
+  untranslated scan to avoid false alarms.
+- Web, Electron, Android and iOS. Native desktop is not supported.
+
+#### Android and iOS
+
+The `i18n` step also runs on Android and iOS tests. It reads visible text from
+the native screen tree (Android: `adb shell uiautomator dump`; iOS:
+WebDriverAgent `/source?format=json`) and runs `untranslated`, `pseudo-locale`,
+`date-format`, `number-format`, and `currency-format`. The `html-lang` and
+`text-direction` rules need a document, so they run on web and Electron only.
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+locale: de-DE
+steps:
+  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
+```
+
+On mobile, `locale` sets the expected format. Set the device language separately.
+Native desktop is unsupported because the driver only sees screenshots.
 
 ### Accessibility testing
 

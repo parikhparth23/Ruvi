@@ -19,7 +19,7 @@ export const PLATFORMS: Platform[] = ['web', 'android', 'ios', 'desktop', 'elect
 export const ENGINES: Engine[] = ['playwright', 'midscene', 'maestro'];
 export const BROWSERS: BrowserName[] = ['chromium', 'firefox', 'webkit'];
 
-/** Canonical browser locale tag, for example "de-DE". */
+/** Canonical locale tag for browser settings and i18n checks, for example "de-DE". */
 export function normalizeLocale(raw: unknown, where: string): string {
   if (typeof raw !== 'string' || !raw.trim()) {
     throw new Error(`${where} needs a locale such as "de-DE".`);
@@ -66,6 +66,7 @@ export const STEP_NAMES = [
   'mock',
   'unmock',
   'network',
+  'i18n',
   'a11y',
   'performance',
   'visual',
@@ -367,6 +368,72 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       throw new Error(`${where} (unmock) needs a URL, true, or an empty value.`);
     }
+    case 'i18n': {
+      if (typeof value === 'string') {
+        return { kind, locale: normalizeLocale(value, `${where} (i18n)`) };
+      }
+      if (value === undefined || value === null || value === true) return { kind };
+      const v = needObject(value, `${where} (i18n)`);
+      const allowed = ['locale', 'untranslated', 'date', 'dateStyle', 'number', 'currency', 'ignore', 'pseudo', 'direction'];
+      for (const key of Object.keys(v)) {
+        if (!allowed.includes(key)) throw new Error(`${where} (i18n): unknown field "${key}". Use ${allowed.join(', ')}.`);
+      }
+      const step: Step = { kind };
+      if (v.locale !== undefined) step.locale = normalizeLocale(v.locale, `${where} (i18n.locale)`);
+      if (v.untranslated !== undefined) {
+        if (typeof v.untranslated !== 'boolean') throw new Error(`${where} (i18n.untranslated) needs true or false.`);
+        step.untranslated = v.untranslated;
+      }
+      if (v.date !== undefined) {
+        const text = needString(v.date, `${where} (i18n.date)`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(Date.parse(text)) ||
+            new Date(text).toISOString().slice(0, 10) !== text) {
+          throw new Error(`${where} (i18n.date) needs an ISO date such as "2026-12-31".`);
+        }
+        step.date = text;
+      }
+      if (v.dateStyle !== undefined) {
+        const styles = ['short', 'medium', 'long', 'full'];
+        if (typeof v.dateStyle !== 'string' || !styles.includes(v.dateStyle)) {
+          throw new Error(`${where} (i18n.dateStyle) must be one of: ${styles.join(', ')}.`);
+        }
+        step.dateStyle = v.dateStyle as NonNullable<typeof step.dateStyle>;
+      }
+      if (v.number !== undefined) {
+        if (typeof v.number !== 'number' || !Number.isFinite(v.number)) {
+          throw new Error(`${where} (i18n.number) needs a number, for example 1234.5.`);
+        }
+        step.number = v.number;
+      }
+      if (v.currency !== undefined) {
+        const c = needObject(v.currency, `${where} (i18n.currency)`);
+        for (const key of Object.keys(c)) {
+          if (key !== 'amount' && key !== 'code') throw new Error(`${where} (i18n.currency): unknown field "${key}". Use amount and code.`);
+        }
+        if (typeof c.amount !== 'number' || !Number.isFinite(c.amount)) {
+          throw new Error(`${where} (i18n.currency.amount) needs a number, for example 1234.5.`);
+        }
+        if (typeof c.code !== 'string' || !/^[A-Za-z]{3}$/.test(c.code.trim())) {
+          throw new Error(`${where} (i18n.currency.code) needs a 3-letter currency code such as EUR or USD.`);
+        }
+        step.currency = { amount: c.amount, code: c.code.trim().toUpperCase() };
+      }
+      if (v.ignore !== undefined) {
+        const list = Array.isArray(v.ignore) ? v.ignore : [v.ignore];
+        step.ignore = list.map((item, i) => needString(item, `${where} (i18n.ignore[${i}])`).trim()).filter(Boolean);
+      }
+      if (v.pseudo !== undefined) {
+        if (typeof v.pseudo !== 'boolean') throw new Error(`${where} (i18n.pseudo) needs true or false.`);
+        step.pseudo = v.pseudo;
+      }
+      if (v.direction !== undefined) {
+        if (v.direction !== 'ltr' && v.direction !== 'rtl') {
+          throw new Error(`${where} (i18n.direction) must be "ltr" or "rtl".`);
+        }
+        step.direction = v.direction;
+      }
+      return step;
+    }
     case 'network': {
       if (value === 'online' || value === 'reset' || value === true || value === null || value === undefined) return { kind };
       if (typeof value === 'string') {
@@ -600,6 +667,21 @@ export function stepToYaml(step: Step): Record<string, unknown> {
     }
     case 'unmock':
       return { unmock: step.url ?? 'all' };
+    case 'i18n': {
+      const opts: Record<string, unknown> = {};
+      if (step.locale !== undefined) opts.locale = step.locale;
+      if (step.untranslated !== undefined) opts.untranslated = step.untranslated;
+      if (step.date !== undefined) opts.date = step.date;
+      if (step.dateStyle !== undefined) opts.dateStyle = step.dateStyle;
+      if (step.number !== undefined) opts.number = step.number;
+      if (step.currency !== undefined) opts.currency = step.currency;
+      if (step.ignore !== undefined && step.ignore.length > 0) opts.ignore = step.ignore;
+      if (step.pseudo !== undefined) opts.pseudo = step.pseudo;
+      if (step.direction !== undefined) opts.direction = step.direction;
+      if (Object.keys(opts).length === 0) return { i18n: {} };
+      if (Object.keys(opts).length === 1 && opts.locale !== undefined) return { i18n: opts.locale };
+      return { i18n: opts };
+    }
     case 'network': {
       if (step.preset) {
         const overrides = networkOverrides(step, step.preset);
@@ -674,7 +756,7 @@ export function stepToYaml(step: Step): Record<string, unknown> {
 export function stepsForPlatform(platform: Platform): string[] {
   if (platform === 'web' || platform === 'electron') {
     return STEP_NAMES.filter(
-      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'network', 'a11y', 'performance'].includes(s),
+      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'network', 'i18n', 'a11y', 'performance'].includes(s),
     );
   }
   return ['launch', 'wait', 'act', 'tap', 'input', 'assert', 'query'];
@@ -722,6 +804,18 @@ export function describeStep(step: Step): string {
       return `mock ${step.method ? `${step.method} ` : ''}${step.url}${step.abort ? ' → abort' : ` → status ${step.status ?? 200}`}${step.delayMs ? ` after ${step.delayMs}ms` : ''}`;
     case 'unmock':
       return step.url ? `remove network mock ${step.url}` : 'remove network mocks';
+    case 'i18n': {
+      const parts = [
+        step.locale ? `locale ${step.locale}` : '',
+        step.untranslated === false ? 'no untranslated scan' : '',
+        step.date ? `date ${step.date}` : '',
+        step.number !== undefined ? `number ${step.number}` : '',
+        step.currency ? `currency ${step.currency.amount} ${step.currency.code}` : '',
+        step.pseudo ? 'pseudo-locale text' : '',
+        step.direction ? `direction ${step.direction}` : '',
+      ].filter(Boolean);
+      return `internationalization check${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`;
+    }
     case 'network':
       return describeNetwork(step, step.preset);
     case 'a11y': {
@@ -978,7 +1072,9 @@ export function parseSpec(text: string, file: string): TestSpec {
   }
 
   if (root.locale !== undefined) {
-    if (platform !== 'web') throw new Error(`${file}: "locale" is only for platform web.`);
+    if (!['web', 'electron', 'android', 'ios'].includes(platform)) {
+      throw new Error(`${file}: "locale" is only for web, Electron, Android and iOS.`);
+    }
     spec.locale = normalizeLocale(root.locale, `${file}: locale`);
   }
   if (root.timezone !== undefined) {

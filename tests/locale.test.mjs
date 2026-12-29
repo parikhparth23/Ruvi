@@ -28,12 +28,56 @@ test('invalid locale and timezone are rejected with a clear message', () => {
   assert.throws(() => parseSpec(specText('locale: ""\n'), file), /needs a locale/);
 });
 
-test('locale and timezone are only allowed on web tests', () => {
+test('mobile locale reaches format checks without changing the device time zone', async t => {
+  const { DeviceDriver } = await import('../dist/drivers/device.js');
   const cwd = tmpDir();
-  const android = (key) => `platform: android\nname: App\nlocale: de-DE\nsteps:\n  - launch: com.example.app\n`;
-  assert.throws(() => parseSpec(android('locale'), path.join(cwd, 'a.yaml')), /"locale" is only for platform web/);
-  const tz = `platform: android\nname: App\ntimezone: Europe/Berlin\nsteps:\n  - launch: com.example.app\n`;
-  assert.throws(() => parseSpec(tz, path.join(cwd, 'b.yaml')), /"timezone" is only for platform web/);
+  const locales = [];
+  for (const key of ['init', 'close']) t.mock.method(DeviceDriver.prototype, key, async () => {});
+  t.mock.method(DeviceDriver.prototype, 'i18nAudit', async request => {
+    locales.push(request.locale);
+    return [];
+  });
+  for (const platform of ['android', 'ios']) {
+    const file = path.join(cwd, platform + '.yaml');
+    const yaml = 'platform: ' + platform + '\nlocale: de-DE\nsteps:\n' +
+      '  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }\n';
+    const spec = parseSpec(yaml, file);
+    const original = await runSpec(spec, { cwd });
+    assert.equal(original.status, 'passed');
+    assert.equal(original.locale, 'de-DE');
+    const override = await runSpec(spec, { cwd, locale: 'fr-FR' });
+    assert.notEqual(override.specHash, original.specHash);
+    assert.throws(() => parseSpec(yaml + 'timezone: Europe/Berlin\n', file), /"timezone" is only for platform web/);
+  }
+  assert.deepEqual(locales, ['de-DE', 'fr-FR', 'de-DE', 'fr-FR']);
+});
+
+test('Electron i18n inherits the expected locale and respects run and step overrides', async t => {
+  const cwd = tmpDir();
+  const file = path.join(cwd, 'electron.yaml');
+  const yaml = [
+    'platform: electron',
+    'locale: de-de',
+    'steps:',
+    '  - i18n: { number: 1234.5 }',
+    '  - i18n: fr-FR',
+  ].join('\n');
+  const spec = parseSpec(yaml, file);
+  const seen = [];
+  for (const key of ['init', 'close']) t.mock.method(PageDriver.prototype, key, async () => {});
+  t.mock.method(PageDriver.prototype, 'i18nAudit', async req => {
+    seen.push(req.locale);
+    return [];
+  });
+  const original = await runSpec(spec, { cwd });
+  const override = await runSpec(spec, { cwd, locale: 'en-US' });
+  assert.equal(original.status, 'passed');
+  assert.equal(override.status, 'passed');
+  assert.equal(original.locale, 'de-DE');
+  assert.equal(override.locale, 'en-US');
+  assert.notEqual(original.specHash, override.specHash);
+  assert.deepEqual(seen, ['de-DE', 'fr-FR', 'en-US', 'fr-FR']);
+  assert.throws(() => parseSpec(yaml + '\ntimezone: Europe/Berlin\n', file), /"timezone" is only for platform web/);
 });
 
 test('run result records locale and timezone, and a change gives a new spec hash', async (t) => {

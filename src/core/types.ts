@@ -34,6 +34,13 @@ export interface TargetConfig {
   viewport?: ViewportConfig;
 }
 
+export interface I18nCurrency {
+  amount: number;
+  code: string;
+}
+
+export type I18nDateStyle = 'short' | 'medium' | 'long' | 'full';
+
 export interface VisualClip {
   x: number;
   y: number;
@@ -82,6 +89,20 @@ export type Step =
     }
   | { kind: 'unmock'; url?: string }
   | {
+      kind: 'i18n';
+      locale?: string;
+      untranslated?: boolean;
+      date?: string;
+      dateStyle?: I18nDateStyle;
+      number?: number;
+      currency?: I18nCurrency;
+      ignore?: string[];
+      /** Check that the page shows pseudo-localized text. */
+      pseudo?: boolean;
+      /** Expected page text direction. Default: rtl for RTL locales, else ltr. */
+      direction?: 'ltr' | 'rtl';
+    }
+  | {
       kind: 'network';
       /** Preset name such as "4g" or "airplane", when the step used one. */
       preset?: import('./network.js').NetworkPreset;
@@ -126,7 +147,7 @@ export interface TestSpec {
   tags?: string[];
   /** Browser for web tests. Default chromium. */
   browser?: BrowserName;
-  /** Browser language for web tests, for example "de-DE". */
+  /** Browser language or expected locale for Electron and mobile i18n checks. */
   locale?: string;
   /** Browser time zone for web tests, for example "Europe/Berlin". */
   timezone?: string;
@@ -236,7 +257,7 @@ export interface RunResult {
   browser?: BrowserName;
   /** Viewport used for a web run. */
   viewport?: ViewportConfig;
-  /** Locale used for a web run. */
+  /** Locale used for web, Electron or mobile i18n checks. */
   locale?: string;
   /** Time zone used for a web run. */
   timezone?: string;

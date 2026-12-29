@@ -2,7 +2,8 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { selectA11yRules, type A11yIssue, type A11yOptions } from '../core/a11y.js';
-import { auditNativeTree, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
+import { auditNativeTree, nativeTreeText, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
+import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
 import type { Platform, TargetConfig } from '../core/types.js';
 import type { Driver, DriverContext } from './base.js';
 import {
@@ -83,10 +84,9 @@ export class DeviceDriver implements Driver {
       }
       ctx.onLog(target.deviceId ? `connecting to Android device ${target.deviceId}` : 'connecting to the first Android device');
       // adb may be outside PATH (Android Studio's SDK folder): pass the full path to Midscene.
-      const adbPath = findAdbPath();
-      this.adbPath = adbPath;
+      this.adbPath = findAdbPath();
       this.deviceId = target.deviceId;
-      this.agent = await mod.agentFromAdbDevice(target.deviceId, adbPath ? { androidAdbPath: adbPath } : undefined);
+      this.agent = await mod.agentFromAdbDevice(target.deviceId, this.adbPath ? { androidAdbPath: this.adbPath } : undefined);
       const launchTarget = resolveTargetUrl(target.url, specDir) ?? target.appId;
       if (launchTarget) {
         ctx.onLog(`opening ${launchTarget}`);
@@ -261,6 +261,21 @@ export class DeviceDriver implements Driver {
     throw new Error(
       'The "a11y" step is not supported on native desktop yet: the desktop driver only sees screenshots, not an accessibility tree. Use a11y on web, Electron, Android, or iOS. On desktop, use an AI assert step for specific checks.',
     );
+  }
+
+  /**
+   * Internationalization checks on the visible text of the native screen.
+   * Language tag and text direction need a document, so they do not run here.
+   */
+  async i18nAudit(request: I18nRequest): Promise<I18nIssue[]> {
+    if (this.platform === 'desktop') {
+      throw new Error(
+        'The "i18n" step is not supported on native desktop yet: the desktop driver only sees screenshots, not the screen text. Use i18n on web, Electron, Android, or iOS.',
+      );
+    }
+    const text = nativeTreeText(await this.readNativeTree());
+    if (!text) throw new Error('The native screen tree has no visible text or labels to check for i18n.');
+    return checkI18nText({ ...request, text });
   }
 
   supportsAi(): boolean {
