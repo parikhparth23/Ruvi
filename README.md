@@ -47,6 +47,9 @@ Look for **FIX VERIFIED**. The regression test is in
 - **[Record a browser session](docs/web.md#make-tests-for-you).** Walk through
   checkout once, then add an `expectText` step to the saved YAML to check the
   order total.
+- **[Replay saved AI queries](docs/features.md#replay-cache-no-model-calls).**
+  Add `cache: true` or run with `--cache`. A query replays only when the test
+  and settings are the same, and `ruvi cache clear` removes saved steps.
 - **[Explore edge cases with AI](docs/explore.md).** Give `ruvi explore` a goal
   like “Apply the same coupon twice and check that the discount only applies once.”
 - **[Compare layouts](docs/features.md#responsive-viewports).** Run the same test
@@ -154,7 +157,8 @@ ruvi affected [--base ref] [--ai] [--json]   # tests touched by the git diff
 ruvi export [explore-id | latest] [--github] [--linear]   # bug files or issues
 ruvi inbox [--smtp-port 1025] [--http-port 8025]   # local test inbox
 ruvi knowledge [add "note" | list | clear]         # notes the AI agents read
-ruvi memory [add "note" | list | clear]            # what RUVI learned from past runs
+ruvi memory [add "note" | list | forget <id|text> | clear]   # what RUVI learned from past runs
+ruvi cache [clear]                # remove saved query replay entries (.ruvi/cache)
 ruvi quarantine [list | add <test> | remove <test> | scan]
 ruvi stats [--json]               # pass rates and flaky tests from history
 ruvi maestro <test.yaml>          # print the Maestro flow for a test
@@ -164,8 +168,8 @@ ruvi mcp                          # MCP server on stdio
 ```
 
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
-`--diagnose`, `--heal`, `--tags smoke`, `--browser chromium,firefox,webkit`,
-`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`,
+`--diagnose`, `--heal`, `--cache` / `--no-cache`, `--tags smoke`, `--browser chromium,firefox,webkit`,
+`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--timezone Europe/Berlin`,
 `--update-baselines`, `--require-baselines`, `--visual-note` (shares mismatched screenshots with your model),
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
@@ -188,6 +192,8 @@ platform: web          # web | android | ios | desktop | electron
 target:
   url: https://shop.example.com/login
 timeoutMs: 15000
+locale: de-DE             # browser language (web only)
+timezone: Europe/Berlin  # browser time zone (web only)
 steps:
   # Deterministic steps (web and electron)
   - fill: { selector: "#email", value: "{{env.RUVI_EMAIL}}", secret: true }
@@ -207,6 +213,10 @@ steps:
   - request: { method: GET, url: /api/cart, expectStatus: 200, expectJson: { items: 1 }, save: cart }
   - mock: { url: /api/pay, status: 500, json: { ok: false } }
   - unmock: all
+  - network: 4g                   # presets: 5g | 4g | fast-wifi | 3g | slow-wifi | slow-3g | 2g | offline | airplane
+  - network: { preset: 4g, latencyMs: 150 }   # preset with a change
+  - network: { latencyMs: 400, downloadKbps: 500, uploadKbps: 250 }   # custom limits
+  - network: reset                # back online with no limits
   - a11y: {}
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in
