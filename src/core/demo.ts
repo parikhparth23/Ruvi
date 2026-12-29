@@ -120,7 +120,7 @@ export async function runDemo(opts: DemoOptions = {}): Promise<DemoResult> {
   fs.mkdirSync(path.dirname(regressionFile), { recursive: true });
   fs.writeFileSync(regressionFile, stringify(yamlDoc, { lineWidth: 0 }));
 
-  const failedRun = await runSpec(loadSpec(regressionFile), { cwd, headed: opts.headed, trace: true });
+  const failedRun = await runSpec(loadSpec(regressionFile, undefined, cwd), { cwd, headed: opts.headed, trace: true });
   const bugDetected = passedRun.status === 'passed' && failedRun.status === 'failed';
   const reportRel = path.join('runs', failedRun.id, 'report.html').split(path.sep).join('/');
   const diagnosis = formatDiagnosis(failedRun.diagnosis);

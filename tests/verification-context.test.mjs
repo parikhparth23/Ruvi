@@ -79,6 +79,27 @@ test('retrying staging preserves the failed checkout and both run IDs through pr
   assert.equal(recheck.passed, true, recheck.summary);
 });
 
+test('ruvi data leaves an unrelated saved bug eligible for verification', async t => {
+  const { cwd, read, pages } = checkout(t);
+  const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+  const previous = process.cwd();
+  process.chdir(cwd);
+  try {
+    const original = await reproduceBug(cwd, 'BUG-1', { profile: 'original' });
+    assert.equal(original.reproduced, true);
+    const data = spawnSync(process.execPath, [cli, 'data', '--seed', '42'], { cwd, encoding: 'utf8', timeout: 15000 });
+    assert.equal(data.status, 0, data.stderr);
+    assert.ok(read('.ruvi/data.json').vars['user1.email']);
+    pages.set('shop', 'Receipt');
+    const fixed = await verifyLastFailure(cwd);
+    assert.equal(fixed.run.specHash, original.run.specHash);
+    assert.equal(fixed.passed, true, fixed.summary);
+    assert.equal(read('.ruvi/regressions/BUG-1.json').reproduction.runId, original.run.id);
+  } finally {
+    process.chdir(previous);
+  }
+});
+
 test('a new failure with the same profile name but a different target cannot replace the original proof', async t => {
   const { cwd, write, read, pages } = checkout(t);
   const created = await createRegression(cwd, 'BUG-1', { profile: 'original' });

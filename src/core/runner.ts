@@ -576,7 +576,7 @@ function recordLastFailure(cwd: string, result: RunResult, opts: RunOptions): vo
 export async function runTestFile(file: string, opts: RunOptions): Promise<{ spec: TestSpec; runs: RunResult[] }> {
   const active = activateProfile(opts.cwd, opts.profile);
   try {
-    const spec = loadSpec(file);
+    const spec = loadSpec(file, undefined, opts.cwd);
     const runs: RunResult[] = [];
     for (const row of expandSpecCases(spec)) {
       runs.push(await runSpec(applyProfile(row, active.profile), { ...opts, profile: active.name }));

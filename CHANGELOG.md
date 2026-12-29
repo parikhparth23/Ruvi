@@ -2,6 +2,9 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — fake test data
+
+- New `ruvi data` command writes fake users, products, and orders to `.ruvi/data.json` (`--users`, `--products`, `--orders`, `--seed`, `--currency`, `--out`, `--json`). Tests load the flat `vars` automatically, so steps can use `{{user1.email}}`, `{{product1.price}}`, `{{order1.id}}`, and more. Values are deterministic for a seed and test `vars` win.
 ## Unreleased — visual change notes
 
 - With `--visual-note`, when a `visual` step mismatches and an AI model is configured, RUVI sends the baseline and current screenshots to the model and appends a short plain-English `What changed:` note to the failure. The note is best-effort and never changes the result. Visual notes are off by default.

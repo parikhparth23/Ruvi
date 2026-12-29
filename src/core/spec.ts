@@ -11,6 +11,7 @@ import {
   type NetworkConditionsInput,
   type NetworkPreset,
 } from './network.js';
+import { loadDataVars } from './data.js';
 import type { BrowserName, Engine, PerformanceThresholds, Platform, Step, TargetConfig, TestSpec, VisualClip } from './types.js';
 import { substituteDeep, substituteString } from './vars.js';
 
@@ -1077,13 +1078,15 @@ export function expandSpecCases(spec: TestSpec): TestSpec[] {
     clone.target = substituteDeep(spec.target, vars) as TargetConfig;
     if (spec.before) clone.before = substituteDeep(spec.before, vars) as Step[];
     if (spec.after) clone.after = substituteDeep(spec.after, vars) as Step[];
-    if (spec.secrets) clone.secrets = [...spec.secrets];
+    // A module argument marked secret may still be a template until this case
+    // overrides the generated defaults. Mask the same value that reaches the step.
+    if (spec.secrets) clone.secrets = spec.secrets.map(value => substituteString(value, vars));
     return clone;
   });
 }
 
-function findModuleFile(name: string, specDir: string): string | undefined {
-  for (const dir of [path.join(specDir, 'modules'), path.join(process.cwd(), 'modules')]) {
+function findModuleFile(name: string, specDir: string, cwd: string): string | undefined {
+  for (const dir of [path.join(specDir, 'modules'), path.join(cwd, 'modules')]) {
     for (const ext of ['.yaml', '.yml']) {
       const file = path.join(dir, `${name}${ext}`);
       if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
@@ -1098,8 +1101,8 @@ interface ModuleDef {
   steps: unknown[];
 }
 
-function loadModule(name: string, specDir: string, dependencies?: Set<string>): ModuleDef {
-  const file = findModuleFile(name, specDir);
+function loadModule(name: string, specDir: string, cwd: string, dependencies?: Set<string>): ModuleDef {
+  const file = findModuleFile(name, specDir, cwd);
   if (!file) {
     throw new Error(
       `Module "${name}" was not found. Put the steps in "modules/${name}.yaml" (next to the tests folder, in its "modules" folder, or in ./modules).`,
@@ -1129,6 +1132,7 @@ function expandSteps(
   depth: number,
   stack: string[],
   file: string,
+  cwd: string,
   dependencies?: Set<string>,
 ): unknown[] {
   const out: unknown[] = [];
@@ -1156,7 +1160,7 @@ function expandSteps(
       if (stack.includes(name)) {
         throw new Error(`${file}: module "${name}" uses itself (${[...stack, name].join(' → ')}).`);
       }
-      const mod = loadModule(name, specDir, dependencies);
+      const mod = loadModule(name, specDir, cwd, dependencies);
       const vars: Record<string, string> = { ...outerVars, ...mod.vars, ...callVars };
       const secretNames = new Set([...outerSecrets, ...mod.secretVars, ...callSecrets]);
       for (const key of Object.keys(vars)) vars[key] = substituteString(vars[key], vars);
@@ -1164,7 +1168,7 @@ function expandSteps(
         if (vars[key] !== undefined) secretsOut.add(vars[key]);
       }
       const filled = mod.steps.map((s) => substituteDeep(s, vars));
-      out.push(...expandSteps(filled, specDir, vars, secretNames, secretsOut, depth + 1, [...stack, name], file, dependencies));
+      out.push(...expandSteps(filled, specDir, vars, secretNames, secretsOut, depth + 1, [...stack, name], file, cwd, dependencies));
     } else {
       out.push(substituteDeep(raw, outerVars));
     }
@@ -1173,7 +1177,7 @@ function expandSteps(
 }
 
 /** Optionally collect the absolute paths of all modules read during expansion. */
-export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
+export function loadSpec(file: string, dependencies?: Set<string>, cwd = process.cwd()): TestSpec {
   if (!fs.existsSync(file)) throw new Error(`Test file not found: ${file}`);
   const text = fs.readFileSync(file, 'utf8');
   const spec = parseSpec(text, file);
@@ -1188,10 +1192,33 @@ export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
     const secrets = new Set<string>(spec.secrets ?? []);
     // With cases, leave case variables as templates; expandSpecCases() fills them per case.
     const outerVars = spec.cases ? {} : spec.vars ?? {};
-    const expanded = expandSteps(rawSteps, spec.dir, outerVars, new Set(), secrets, 0, [], path.resolve(file), dependencies);
+    const expanded = expandSteps(rawSteps, spec.dir, outerVars, new Set(), secrets, 0, [], path.resolve(file), cwd, dependencies);
     if (expanded.length === 0) throw new Error(`${file}: the steps list is empty after expanding modules.`);
     spec.steps = expanded.map((step, i) => parseStep(step, i));
     if (secrets.size > 0) spec.secrets = [...secrets].filter((v) => v.length > 0);
+  }
+  // Resolve module templates first. Only referenced defaults belong to the spec:
+  // regenerating unrelated fake data must not invalidate saved verification hashes.
+  const templates = JSON.stringify([spec.target, spec.before, spec.steps, spec.after, spec.vars, spec.cases]);
+  if (templates.includes('{{')) {
+    const defaults = loadDataVars(cwd);
+    const used: Record<string, string> = {};
+    for (const [, key] of templates.matchAll(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g)) {
+      if (Object.hasOwn(defaults, key) && !Object.hasOwn(spec.vars ?? {}, key)) used[key] = defaults[key];
+    }
+    if (Object.keys(used).length) {
+      const vars = { ...used, ...spec.vars };
+      spec.vars = vars;
+      if (spec.cases) {
+        spec.cases = substituteDeep(spec.cases, vars) as TestSpec['cases'];
+      } else {
+        spec.steps = substituteDeep(spec.steps, vars) as Step[];
+        if (spec.secrets) spec.secrets = spec.secrets.map(value => substituteString(value, vars));
+        spec.target = substituteDeep(spec.target, vars) as TargetConfig;
+        if (spec.before) spec.before = substituteDeep(spec.before, vars) as Step[];
+        if (spec.after) spec.after = substituteDeep(spec.after, vars) as Step[];
+      }
+    }
   }
   return spec;
 }

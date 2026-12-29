@@ -62,6 +62,51 @@ both images. Mask sensitive regions before creating the baseline and running
 the check. The report shows a short description of what changed. A model error
 leaves the mismatch in place. Visual notes are off by default.
 
+## Fake test data
+
+Many tests need a fresh user, product, or order that two runs do not share.
+`ruvi data` writes fake values to `.ruvi/data.json`. Every test then uses them
+with `{{vars}}`:
+
+```bash
+ruvi data --users 3 --products 5 --orders 2 --seed 7 --currency EUR
+```
+
+```yaml
+steps:
+  - fill: { selector: "#email", value: "{{user1.email}}" }
+  - fill: { selector: "#password", value: "{{user1.password}}", secret: true }
+  - expectText: "{{product1.name}}"
+  - fill: { selector: "#order", value: "{{order1.id}}" }
+```
+
+| Variable | Example |
+| --- | --- |
+| `user1.name`, `.firstName`, `.lastName`, `.email`, `.password` | `Ada Lovelace`, `ada.lovelace1234@example.test` |
+| `product1.name`, `.sku`, `.price`, `.currency` | `Trail Backpack 1`, `SKU-7-001`, `49.5`, `EUR` |
+| `order1.id`, `.userId`, `.userName`, `.email`, `.product`, `.sku`, `.quantity`, `.total`, `.currency`, `.status`, `.createdAt` | `ORD-7-0001`, `99`, `PAID` |
+| `data.users`, `data.products`, `data.orders`, `data.seed` | `3`, `5`, `2`, `7` |
+
+- Offline and local: plain random data, no model call.
+- A seed reproduces all template values. Order dates use January 1, 2025 UTC
+  as a fixed reference. The file's `generatedAt` records when it was written.
+- Test `vars` and `cases` win over data values.
+- `--currency` sets the currency code (default `USD`). `--json` prints the full data.
+- `--out file` exports to the selected path. Tests load only `.ruvi/data.json`.
+  Copy the export there to use it in tests.
+- If you pass a generated value to a module, mark the argument as secret to
+  mask its resolved value in reports, including any case override.
+
+  ```yaml
+  - use:
+      module: login
+      vars:
+        password: { value: "{{user1.password}}", secret: true }
+  ```
+
+- The values are fake (`@example.test` email addresses). Do not load them into
+  a live system.
+
 ## 1. Try the checkout demo
 
 After [installing from source](install.md), run the demo in the repository root.
