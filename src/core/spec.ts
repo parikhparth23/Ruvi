@@ -29,6 +29,8 @@ export function normalizeTimezone(raw: unknown, where: string): string {
     throw new Error(`${where} needs a time zone such as "Europe/Berlin".`);
   }
   try {
+    // Intl also accepts fixed offsets on newer Node versions. Browsers expect IANA names.
+    if (/^[+-]/.test(raw.trim())) throw new Error('fixed offset');
     return new Intl.DateTimeFormat('en-US', { timeZone: raw.trim() }).resolvedOptions().timeZone;
   } catch {
     throw new Error(`${where} is not a valid time zone: "${String(raw)}". Use an IANA name like "Europe/Berlin" or "America/New_York".`);
@@ -373,7 +375,8 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       if (v.date !== undefined) {
         const text = needString(v.date, `${where} (i18n.date)`);
-        if (!Number.isFinite(Date.parse(text))) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(Date.parse(text)) ||
+            new Date(text).toISOString().slice(0, 10) !== text) {
           throw new Error(`${where} (i18n.date) needs an ISO date such as "2026-12-31".`);
         }
         step.date = text;
@@ -1000,7 +1003,9 @@ export function parseSpec(text: string, file: string): TestSpec {
   }
 
   if (root.locale !== undefined) {
-    if (platform !== 'web') throw new Error(`${file}: "locale" is only for platform web.`);
+    if (!['web', 'android', 'ios'].includes(platform)) {
+      throw new Error(`${file}: "locale" is only for web, Android and iOS.`);
+    }
     spec.locale = normalizeLocale(root.locale, `${file}: locale`);
   }
   if (root.timezone !== undefined) {

@@ -28,12 +28,28 @@ test('invalid locale and timezone are rejected with a clear message', () => {
   assert.throws(() => parseSpec(specText('locale: ""\n'), file), /needs a locale/);
 });
 
-test('locale and timezone are only allowed on web tests', () => {
+test('mobile locale reaches format checks without changing the device time zone', async t => {
+  const { DeviceDriver } = await import('../dist/drivers/device.js');
   const cwd = tmpDir();
-  const android = (key) => `platform: android\nname: App\nlocale: de-DE\nsteps:\n  - launch: com.example.app\n`;
-  assert.throws(() => parseSpec(android('locale'), path.join(cwd, 'a.yaml')), /"locale" is only for platform web/);
-  const tz = `platform: android\nname: App\ntimezone: Europe/Berlin\nsteps:\n  - launch: com.example.app\n`;
-  assert.throws(() => parseSpec(tz, path.join(cwd, 'b.yaml')), /"timezone" is only for platform web/);
+  const locales = [];
+  for (const key of ['init', 'close']) t.mock.method(DeviceDriver.prototype, key, async () => {});
+  t.mock.method(DeviceDriver.prototype, 'i18nAudit', async request => {
+    locales.push(request.locale);
+    return [];
+  });
+  for (const platform of ['android', 'ios']) {
+    const file = path.join(cwd, platform + '.yaml');
+    const yaml = 'platform: ' + platform + '\nlocale: de-DE\nsteps:\n' +
+      '  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }\n';
+    const spec = parseSpec(yaml, file);
+    const original = await runSpec(spec, { cwd });
+    assert.equal(original.status, 'passed');
+    assert.equal(original.locale, 'de-DE');
+    const override = await runSpec(spec, { cwd, locale: 'fr-FR' });
+    assert.notEqual(override.specHash, original.specHash);
+    assert.throws(() => parseSpec(yaml + 'timezone: Europe/Berlin\n', file), /"timezone" is only for platform web/);
+  }
+  assert.deepEqual(locales, ['de-DE', 'fr-FR', 'de-DE', 'fr-FR']);
 });
 
 test('run result records locale and timezone, and a change gives a new spec hash', async (t) => {
@@ -55,4 +71,14 @@ test('run result records locale and timezone, and a change gives a new spec hash
   assert.equal(override.locale, 'fr-FR');
   assert.equal(override.timezone, 'Europe/Berlin');
   assert.notEqual(override.specHash, runDe.specHash);
+});
+
+test('Playwright exports retain browser settings and reject fixed offsets', async () => {
+  const { exportSpecToPlaywright } = await import('../dist/core/playwright-export.js');
+  const file = path.join(tmpDir(), 'loc.yaml');
+  const spec = parseSpec(specText('locale: de-DE\ntimezone: Europe/Berlin\n'), file);
+  const exported = exportSpecToPlaywright(spec);
+  assert.ok(exported.includes('locale: "de-DE"'));
+  assert.ok(exported.includes('timezoneId: "Europe/Berlin"'));
+  assert.throws(() => parseSpec(specText('timezone: "+05:30"\n'), file), /valid time zone/);
 });

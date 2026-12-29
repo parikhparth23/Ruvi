@@ -46,6 +46,57 @@ test('native screen text runs i18n checks without document rules', () => {
   assert.deepEqual(checkI18nText({ text: 'Checkout', pseudo: true }).map((i) => i.rule), ['pseudo-locale']);
 });
 
+test('Android decodes visible attributes once and excludes hidden descendants', () => {
+  const xml = `<hierarchy>
+    <node visible-to-user="false"><node><node text="hidden.key.token" /></node></node>
+    <node text="Fish &amp; Chips &lt;3 &amp;lt;" content-desc='1.234,50&#160;&#x20AC;' />
+    <node text="&quot;Joe&apos;s&quot; > &#x1F44D;" />
+  </hierarchy>`;
+  const text = nativeTreeText(parseAndroidUiXml(xml));
+  assert.equal(text, `Fish & Chips <3 &lt; 1.234,50 € "Joe's" > 👍`);
+  assert.deepEqual(checkI18nText({ text, locale: 'de-DE', currency: { amount: 1234.5, code: 'EUR' } }), []);
+});
+
+test('Android reads a fresh dump for every audit, cleans up, and rejects missing screen content', async (t) => {
+  const driver = new DeviceDriver('android');
+  const dumps = [], reads = [], removed = [];
+  let status = '', xml = ANDROID_XML;
+  t.mock.method(driver, 'runAdb', async (...args) => {
+    if (args[1] === 'uiautomator') { dumps.push(args.at(-1)); return status; }
+    if (args[1] === 'cat') { reads.push(args.at(-1)); return xml; }
+    if (args[1] === 'rm') { removed.push(args.at(-1)); return ''; }
+    assert.fail('Unexpected adb command');
+  });
+  assert.deepEqual(await driver.i18nAudit({}), []);
+  xml = '<hierarchy><node text="Pay now" />';
+  await assert.rejects(driver.i18nAudit({}), /complete screen tree/);
+  xml = '<hierarchy><node text=" " /></hierarchy>';
+  await assert.rejects(driver.i18nAudit({}), /no visible text/);
+  status = 'ERROR: could not get root node';
+  await assert.rejects(driver.i18nAudit({}), /could not dump/);
+  assert.equal(new Set(dumps).size, 4);
+  assert.deepEqual(reads, dumps.slice(0, 3));
+  assert.deepEqual(removed, dumps);
+});
+
+test('iOS checks only visible screen labels and rejects empty or metadata-only trees', async (t) => {
+  const driver = new DeviceDriver('ios');
+  const children = [
+    { type: 'Other', isVisible: '0', children: [{ type: 'StaticText', label: 'hidden.key.token' }] },
+    { type: 'Button', visible: false, label: 'hidden.key.token' },
+    { type: 'Button', name: 'test.button.id', rawIdentifier: 'test.button.id' },
+  ];
+  const tree = { value: { type: 'Application', label: 'Shop', children } };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(tree));
+  await assert.rejects(driver.i18nAudit({}), /no visible text/);
+  children.push({ type: 'StaticText', label: 'Pay now' });
+  assert.deepEqual(await driver.i18nAudit({}), []);
+  children.push({ type: 'StaticText', label: 'checkout.form.title' });
+  assert.deepEqual((await driver.i18nAudit({})).map(i => i.rule), ['untranslated']);
+  tree.value = null;
+  await assert.rejects(driver.i18nAudit({}), /screen tree is empty/);
+});
+
 test('i18n step runs on android and ios drivers and rejects native desktop', async () => {
   const seen = [];
   const driver = {

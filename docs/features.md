@@ -389,7 +389,8 @@ placeholders are still caught. `untranslated: false` turns that scan off.
 - The step locale wins over the test `locale` (which you can also set with
   `ruvi run --locale`).
 - `date-format`, `number-format`, and `currency-format` need a locale. The
-  `html-lang` and `untranslated` checks also run without one.
+  untranslated scan can also run without one. Use an ISO calendar date such as
+  `2026-12-31`. Set `dateStyle` to require a particular format.
 - `untranslated: false` turns off the key scan for a step that shows raw
   data on purpose.
 - Domain names, file names, and version numbers are skipped in the
@@ -413,7 +414,8 @@ steps:
   - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
 ```
 
-Native desktop is not supported yet: the desktop driver only sees screenshots,
+On mobile, `locale` sets the expected format. Set the device language separately.
+Native desktop is unsupported because the driver only sees screenshots.
 
 ### Accessibility testing
 

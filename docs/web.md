@@ -187,7 +187,8 @@ Override them for one run with `ruvi run tests/checkout.yaml --locale fr-FR
 --timezone America/New_York`. RUVI opens the browser with that locale and time
 zone, so the page renders dates, numbers, and text for that region. The values
 are part of the run fingerprint: a change to `locale` or `timezone` makes
-`verify` ask for a new run, and the replay cache runs the steps again.
+`verify` ask for a new run. Verification keeps explicit CLI overrides.
+Playwright exports include both settings from the test file.
 
 
 Add an `i18n` step to check page language, text direction, untranslated text,

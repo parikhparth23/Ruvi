@@ -166,3 +166,25 @@ test('cached creation checks effective settings without running or rewriting the
   assert.equal((await again()).reproduced, false);
   assert.equal(read('.ruvi/regressions/BUG-1.json').reproduction.runId, original.run.id);
 });
+
+test('verify detects edited locale settings while preserving explicit overrides', async t => {
+  const { cwd, write, pages } = checkout(t);
+  const save = (locale, timezone) => write('tests/locale.yaml', {
+    name: 'Payment', platform: 'web', target: { url: 'shop' }, locale, timezone,
+    steps: [{ expectNotText: 'Declined' }],
+  });
+  const file = save('de-DE', 'Europe/Berlin');
+  await runTestFile(file, { cwd });
+  save('fr-FR', 'Europe/Paris');
+  pages.set('shop', 'Receipt');
+  const changed = await verifyLastFailure(cwd);
+  assert.equal(changed.run.locale, 'fr-FR');
+  assert.equal(changed.passed, false);
+  pages.set('shop', 'Declined');
+  await runTestFile(file, { cwd, locale: 'ja-JP', timezone: 'Asia/Tokyo' });
+  pages.set('shop', 'Receipt');
+  const same = await verifyLastFailure(cwd);
+  assert.equal(same.run.locale, 'ja-JP');
+  assert.equal(same.run.timezone, 'Asia/Tokyo');
+  assert.equal(same.passed, true);
+});

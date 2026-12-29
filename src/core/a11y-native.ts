@@ -46,17 +46,33 @@ function parseBounds(raw: string | undefined): NativeBounds | undefined {
   return { x, y, width: Math.max(0, x2 - x), height: Math.max(0, y2 - y) };
 }
 
+const XML_ENTITIES: Record<string, string> = { amp: '&', apos: "'", quot: '"', lt: '<', gt: '>' };
+
+function decodeXml(value: string): string {
+  return value.replace(/&(amp|apos|quot|lt|gt|#\d+|#x[\da-fA-F]+);/g, (raw, entity: string) => {
+    if (entity[0] !== '#') return XML_ENTITIES[entity];
+    const code = entity[1] === 'x' ? parseInt(entity.slice(2), 16) : Number(entity.slice(1));
+    return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : raw;
+  });
+}
+
 /** Parse the XML from `uiautomator dump` into flat nodes. */
 export function parseAndroidUiXml(xml: string): NativeNode[] {
   const nodes: NativeNode[] = [];
-  const nodeRe = /<node\b([^>]*?)\/?>/g;
-  let m: RegExpExecArray | null;
-  while ((m = nodeRe.exec(xml))) {
+  let hiddenDepth = 0;
+  const nodeRe = /<(\/?)node\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+  for (const [, closing, body] of xml.matchAll(nodeRe)) {
+    if (closing) {
+      if (hiddenDepth) hiddenDepth--;
+      continue;
+    }
     const attrs: Record<string, string> = {};
-    const attrRe = /([\w:-]+)="([^"]*)"/g;
-    let a: RegExpExecArray | null;
-    while ((a = attrRe.exec(m[1]))) attrs[a[1]] = a[2];
-    if (attrs['visible-to-user'] === 'false') continue;
+    const attrRe = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    for (const [, name, double, single] of body.matchAll(attrRe)) attrs[name] = decodeXml(double ?? single);
+    if (hiddenDepth || attrs['visible-to-user'] === 'false') {
+      if (!body.trimEnd().endsWith('/')) hiddenDepth++;
+      continue;
+    }
     const cls = (attrs.class || '').split('.').pop() ?? '';
     const clickable = attrs.clickable === 'true';
     nodes.push({
@@ -72,6 +88,12 @@ export function parseAndroidUiXml(xml: string): NativeNode[] {
   return nodes;
 }
 
+function wdaFlag(value: unknown): boolean | undefined {
+  if (value === true || value === 1 || value === '1' || value === 'true') return true;
+  if (value === false || value === 0 || value === '0' || value === 'false') return false;
+  return undefined;
+}
+
 /** Flatten a WebDriverAgent `/source?format=json` tree into nodes. */
 export function parseIosSource(source: unknown): NativeNode[] {
   const nodes: NativeNode[] = [];
@@ -82,6 +104,7 @@ export function parseIosSource(source: unknown): NativeNode[] {
     }
     if (!value || typeof value !== 'object') return;
     const o = value as Record<string, unknown>;
+    if (wdaFlag(o.visible ?? o.isVisible) === false) return;
     const type = typeof o.type === 'string' ? o.type : '';
     const role = type.replace(/^XCUIElementType/i, '');
     const rect = (o.rect && typeof o.rect === 'object' ? o.rect : undefined) as Record<string, unknown> | undefined;
@@ -90,22 +113,27 @@ export function parseIosSource(source: unknown): NativeNode[] {
         ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) }
         : undefined;
     if (role) {
-      const label = [o.label, o.name, o.title].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
+      // WDA may return the automation identifier as the name of an unlabeled element.
+      const id = o.identifier ?? o.rawIdentifier;
+      const fallback = !('label' in o) && o.name !== id ? o.name : undefined;
+      const label = [o.label, o.title, fallback].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
       const text = typeof o.value === 'string' && o.value.trim() ? o.value : undefined;
+      const enabled = wdaFlag(o.enabled ?? o.isEnabled) !== false;
+      const image = /image/i.test(role);
+      const accessibleImage = image && wdaFlag(o.accessible ?? o.isAccessible) === true;
       nodes.push({
         role,
         ...(label ? { label: label.trim() } : {}),
         ...(text ? { text } : {}),
-        ...(typeof o.identifier === 'string' && o.identifier ? { id: o.identifier } : {}),
-        clickable: !!o.enabled && (INTERACTIVE_IOS.has(role) || o.accessible === true || typeof o.hittable === 'boolean' ? true : false),
-        image: /image/i.test(role),
+        ...(typeof id === 'string' && id ? { id } : {}),
+        clickable: enabled && (INTERACTIVE_IOS.has(role) || accessibleImage || wdaFlag(o.hittable ?? o.isHittable) === true),
+        image,
         ...(bounds ? { bounds } : {}),
       });
     }
     // WebDriverAgent wraps the tree in a value field; children can be nested.
-    for (const child of Object.values(o)) {
-      if (child && typeof child === 'object') walk(child);
-    }
+    if (!role) walk(o.value);
+    walk(o.children);
   };
   walk(source);
   return nodes;
@@ -116,6 +144,7 @@ export function nativeTreeText(nodes: NativeNode[]): string {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const node of nodes) {
+    if (node.role === 'Application') continue; // The WDA app name is not a screen label.
     for (const value of [node.text, node.label]) {
       const clean = (value ?? '').replace(/\s+/g, ' ').trim();
       if (clean && !seen.has(clean)) {

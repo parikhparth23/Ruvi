@@ -69,10 +69,10 @@ function languageOf(tag: string): string {
 }
 
 /** Formatted candidates for a date, most preferred first. */
-function dateCandidates(locale: string, iso: string, style: I18nDateStyle): string[] {
+function dateCandidates(locale: string, iso: string, style?: I18nDateStyle): string[] {
   const date = new Date(iso);
   const out: string[] = [];
-  const styles: I18nDateStyle[] = [style, ...DATE_STYLES.filter((s) => s !== style)];
+  const styles = style ? [style] : DATE_STYLES;
   for (const s of styles) {
     try {
       // ISO dates are calendar dates in UTC; keep the same day on every machine.
@@ -81,6 +81,7 @@ function dateCandidates(locale: string, iso: string, style: I18nDateStyle): stri
       // ignore an unsupported style for this runtime
     }
   }
+  if (style) return out.map(normalizeSpace);
   // Numeric fallback, so a form like 31.12.2026 is accepted for de-DE.
   try {
     out.push(
@@ -94,21 +95,24 @@ function dateCandidates(locale: string, iso: string, style: I18nDateStyle): stri
 }
 
 function numberCandidates(locale: string, value: number): string[] {
-  const decimals = (String(value).split('.')[1] ?? '').length;
-  const opts: Intl.NumberFormatOptions[] = [
-    { maximumFractionDigits: Math.max(decimals, 0) },
-    { minimumFractionDigits: decimals, maximumFractionDigits: Math.max(decimals, 2) },
-    {},
-  ];
-  const out: string[] = [];
-  for (const o of opts) {
-    try {
-      out.push(new Intl.NumberFormat(locale, o).format(value));
-    } catch {
-      // ignore
-    }
+  // Avoid a rounded default (1.2345 must not pass as 1.235).
+  return [normalizeSpace(new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 }).format(value))];
+}
+
+// Match whole formatted values, including non-Latin digits and grouping.
+// For example, 12 should not pass on 112.50, -12, or the end of 1,012.
+function includesValue(text: string, value: string): boolean {
+  let from = 0;
+  while (from < text.length) {
+    const index = text.indexOf(value, from);
+    if (index < 0) return false;
+    const left = text.slice(Math.max(0, index - 6), index);
+    const right = text.slice(index + value.length, index + value.length + 6);
+    if (!/(?:[\p{Nd}−+-]|\p{Nd}[.,٫٬/’'])$/u.test(left) &&
+        !/^(?:\p{Nd}|[.,٫٬/’']\p{Nd})/u.test(right)) return true;
+    from = index + 1;
   }
-  return [...new Set(out.map(normalizeSpace).filter(Boolean))];
+  return false;
 }
 
 function currencyCandidates(locale: string, amount: number, code: string): string[] {
@@ -216,9 +220,8 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
   if (!locale) return issues;
 
   if (input.date) {
-    const style = input.dateStyle ?? 'medium';
-    const candidates = dateCandidates(locale, input.date, style);
-    if (candidates.length > 0 && !candidates.some((c) => text.includes(c))) {
+    const candidates = dateCandidates(locale, input.date, input.dateStyle);
+    if (!candidates.some((c) => includesValue(text, c))) {
       issues.push({
         rule: 'date-format',
         severity: 'medium',
@@ -229,7 +232,7 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
 
   if (input.number !== undefined) {
     const candidates = numberCandidates(locale, input.number);
-    if (candidates.length > 0 && !candidates.some((c) => text.includes(c))) {
+    if (!candidates.some((c) => includesValue(text, c))) {
       issues.push({
         rule: 'number-format',
         severity: 'medium',
@@ -240,7 +243,7 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
 
   if (input.currency) {
     const candidates = currencyCandidates(locale, input.currency.amount, input.currency.code);
-    if (candidates.length > 0 && !candidates.some((c) => text.includes(c))) {
+    if (!candidates.some((c) => includesValue(text, c))) {
       issues.push({
         rule: 'currency-format',
         severity: 'medium',

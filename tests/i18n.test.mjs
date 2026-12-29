@@ -243,3 +243,16 @@ test('i18n step runs against a real page with locale from the test', async (t) =
   assert.match(error, /untranslated/);
   assert.match(error, /date-format/);
 });
+
+test('format checks require complete values and real calendar dates', () => {
+  for (const date of ['2026-02-29', '2026-04-31', '12/31/2026']) {
+    assert.throws(() => parseStep({ i18n: { date } }, 0), /ISO date/);
+  }
+  for (const text of ['112.50', '12.50', '-12', '1,012', '12,000']) {
+    assert.equal(checkI18nText({ text, locale: 'en-US', number: 12 })[0]?.rule, 'number-format', text);
+  }
+  assert.deepEqual(checkI18nText({ text: '112 items, 12 left.', locale: 'en-US', number: 12 }), []);
+  assert.equal(checkI18nText({ text: '1.235', locale: 'en-US', number: 1.2345 })[0]?.rule, 'number-format');
+  assert.equal(checkI18nText({ text: '112,50 €', locale: 'de-DE', currency: { amount: 12.5, code: 'EUR' } })[0]?.rule, 'currency-format');
+  assert.equal(checkI18nText({ text: '12/31/2026', locale: 'en-US', date: '2026-12-31', dateStyle: 'long' })[0]?.rule, 'date-format');
+});

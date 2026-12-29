@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { nativeTreeText, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
 import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
@@ -18,16 +19,6 @@ import {
 type AnyAgent = Record<string, any>;
 
 const execFileAsync = promisify(execFile);
-
-async function runAdb(adb: string, args: string[]): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(adb, args, { maxBuffer: 16 * 1024 * 1024, timeout: 60_000 });
-    return String(stdout);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    throw new Error(`adb command failed (${adb} ${args.join(' ')}): ${reason}`);
-  }
-}
 
 /**
  * Start a desktop app. On macOS a ".app" is a folder bundle, so "open" starts it;
@@ -196,18 +187,37 @@ export class DeviceDriver implements Driver {
     return await callAgent(this.needAgent(), AI_NAMES.query, prompt);
   }
 
+  private async runAdb(...args: string[]): Promise<string> {
+    const adb = this.adbPath ?? findAdbPath() ?? 'adb';
+    if (this.deviceId) args.unshift('-s', this.deviceId);
+    try {
+      const { stdout } = await execFileAsync(adb, args, { maxBuffer: 16 * 1024 * 1024, timeout: this.ctx?.timeoutMs ?? 60_000 });
+      return String(stdout);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new Error(`adb command failed (${adb} ${args.join(' ')}): ${reason}`);
+    }
+  }
+
   private async readNativeTree(): Promise<NativeNode[]> {
     if (this.platform === 'android') {
-      const adb = this.adbPath ?? findAdbPath() ?? 'adb';
-      const base = this.deviceId ? ['-s', this.deviceId] : [];
-      const remote = '/sdcard/ruvi-a11y.xml';
-      await runAdb(adb, [...base, 'shell', 'uiautomator', 'dump', remote]);
-      const xml = await runAdb(adb, [...base, 'exec-out', 'cat', remote]);
-      const nodes = parseAndroidUiXml(xml);
-      if (nodes.length === 0) {
-        throw new Error('The Android screen tree is empty. Make sure a screen is open on the device, then run again.');
+      // uiautomator can exit successfully without writing a dump. Never reuse an old screen.
+      const remote = `/sdcard/ruvi-${randomUUID()}.xml`;
+      try {
+        const status = await this.runAdb('shell', 'uiautomator', 'dump', remote);
+        if (/^\s*error:/im.test(status)) throw new Error('Android uiautomator could not dump the current screen.');
+        const xml = await this.runAdb('exec-out', 'cat', remote);
+        if (!/<hierarchy\b/.test(xml) || !/<\/hierarchy>\s*$/.test(xml)) {
+          throw new Error('Android uiautomator did not return a complete screen tree.');
+        }
+        const nodes = parseAndroidUiXml(xml);
+        if (nodes.length === 0) {
+          throw new Error('The Android screen tree is empty. Make sure a screen is open on the device, then run again.');
+        }
+        return nodes;
+      } finally {
+        await this.runAdb('shell', 'rm', '-f', remote).catch(() => {});
       }
-      return nodes;
     }
     if (this.platform === 'ios') {
       const host = this.wdaHost ?? '127.0.0.1';
@@ -219,7 +229,7 @@ export class DeviceDriver implements Driver {
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        throw new Error(`Cannot reach WebDriverAgent at ${host}:${port} for the iOS screen tree: ${reason}. Check that WDA runs on port 8100.`);
+        throw new Error(`Cannot reach WebDriverAgent at ${host}:${port} for the iOS screen tree: ${reason}. Check that WDA runs on port ${port}.`);
       }
       if (!res.ok) {
         throw new Error(`WebDriverAgent /source returned HTTP ${res.status} for the iOS screen tree.`);
@@ -243,8 +253,9 @@ export class DeviceDriver implements Driver {
         'The "i18n" step is not supported on native desktop yet: the desktop driver only sees screenshots, not the screen text. Use i18n on web, Electron, Android, or iOS.',
       );
     }
-    const nodes = await this.readNativeTree();
-    return checkI18nText({ ...request, text: nativeTreeText(nodes) });
+    const text = nativeTreeText(await this.readNativeTree());
+    if (!text) throw new Error('The native screen tree has no visible text or labels to check for i18n.');
+    return checkI18nText({ ...request, text });
   }
 
   supportsAi(): boolean {

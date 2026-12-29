@@ -167,7 +167,10 @@ formats for the test `locale` or step `locale`. The `html-lang` and
 `text-direction` rules need a web document, so they run on web and Electron
 only.
 
+Set the device language separately. The locale below sets the expected format.
+
 ```yaml
+platform: ios
 locale: de-DE
 steps:
   - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }

@@ -656,6 +656,8 @@ interface FailureRecord {
   viewport?: unknown;
   locale?: string;
   timezone?: string;
+  localeOverride?: boolean;
+  timezoneOverride?: boolean;
   caseLabel?: string;
 }
 
@@ -750,8 +752,8 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
       rawViewport.height > 0
         ? rawViewport
         : undefined;
-    const lfLocale = typeof lf.locale === 'string' && lf.locale.trim() ? lf.locale : undefined;
-    const lfTimezone = typeof lf.timezone === 'string' && lf.timezone.trim() ? lf.timezone : undefined;
+    const lfLocale = lf.localeOverride && typeof lf.locale === 'string' && lf.locale.trim() ? lf.locale : undefined;
+    const lfTimezone = lf.timezoneOverride && typeof lf.timezone === 'string' && lf.timezone.trim() ? lf.timezone : undefined;
     const run = await runSpec(spec, {
       cwd,
       headed: opts.headed,

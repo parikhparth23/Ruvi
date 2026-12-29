@@ -195,7 +195,10 @@ An `i18n` step reads the visible text from the same screen tree and checks
 untranslated keys, pseudo-locale text, and date, number and currency formats
 for the test `locale` or step `locale`:
 
+Set the device language separately. The locale below sets the expected format.
+
 ```yaml
+platform: android
 locale: de-DE
 steps:
   - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }
