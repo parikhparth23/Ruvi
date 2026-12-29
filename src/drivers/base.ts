@@ -10,9 +10,20 @@ export interface DriverContext {
   video?: boolean;
   /** Browser for web runs. Default chromium. */
   browser?: BrowserName;
+  /** Browser language for web runs, for example "de-DE". */
+  locale?: string;
+  /** Browser time zone for web runs, for example "Europe/Berlin". */
+  timezoneId?: string;
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   onLog: (line: string) => void;
+}
+
+export interface NetworkConditions {
+  offline?: boolean;
+  latencyMs?: number;
+  downloadKbps?: number;
+  uploadKbps?: number;
 }
 
 export interface MockRule {
@@ -57,6 +68,8 @@ export interface Driver {
   mock?(rule: MockRule): Promise<void>;
   /** Web and Electron: remove one mock (or all mocks when url is omitted). */
   unmock?(url?: string): Promise<void>;
+  /** Web and Electron: set network conditions (offline, latency, speed limits). */
+  network?(conditions: NetworkConditions): Promise<void>;
   /** Web and Electron: run built-in accessibility checks. */
   a11yAudit?(rules?: string[]): Promise<A11yIssue[]>;
   /** Web and Electron: read navigation and resource timing. */

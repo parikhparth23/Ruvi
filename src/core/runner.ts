@@ -6,7 +6,8 @@ import type { Driver, DriverContext } from '../drivers/base.js';
 import { errorMessage, sleep } from '../drivers/util.js';
 import { createAiUsageSession, runWithAiUsage, summarizeAiUsage, type UsageCollector } from './ai.js';
 import { formatA11yIssues } from './a11y.js';
-import type { CacheData } from './cache.js';
+import { cacheFile, loadCache, pruneCache, saveCache, stepCacheKey, type CacheData } from './cache.js';
+import { describeNetwork, networkParts } from './network.js';
 import { diagnoseRun } from './diagnose.js';
 import { recordHistory } from './health.js';
 import { runMaestro } from './maestro.js';
@@ -18,7 +19,8 @@ import { renderReportHtml, renderRunMarkdown } from './report.js';
 import { activateProfile, applyProfile } from './profiles.js';
 import { describeStep, expandSpecCases, loadSpec } from './spec.js';
 import { resolveStepVars, varText } from './vars.js';
-import { compareVisual, savePendingVisual, type VisualContext } from './visual.js';
+import { baselineFile, compareVisual, savePendingVisual, type VisualContext } from './visual.js';
+import { describeVisualChange } from './visual-note.js';
 import type { BrowserName, HealInfo, Platform, RunResult, Step, StepResult, TestSpec, ViewportConfig } from './types.js';
 
 export { describeStep };
@@ -52,14 +54,22 @@ export interface RunOptions {
   headed?: boolean;
   /** true = replay and fill the cache, false = never use the cache, undefined = use the spec setting (off by default). */
   cache?: boolean;
+  /** On retry, bypass saved answers and replace them only if this run passes. */
+  refreshCache?: boolean;
   /** Record a WebM video of web and Electron runs (artifacts/video.webm). */
   video?: boolean;
   /** On web and Electron, ask the AI model for a new selector when a selector step fails. */
   heal?: boolean;
+  /** Ask the configured AI model to describe what changed on a visual mismatch. Off by default. */
+  visualNote?: boolean;
   /** Browser override for web tests. */
   browser?: BrowserName;
   /** Viewport override for web and Electron tests. */
   viewport?: ViewportConfig;
+  /** Locale override for web tests, for example "de-DE". */
+  locale?: string;
+  /** Time zone override for web tests, for example "Europe/Berlin". */
+  timezone?: string;
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   /** Use a configured AI model to diagnose a failed run (adds result.diagnosis). */
@@ -82,6 +92,8 @@ export interface CacheState {
   data: CacheData;
   useCache: boolean;
   dirty: boolean;
+  /** Test fingerprint (the run specHash). Cache keys include it, so a changed test or setting runs again. */
+  scope?: string;
 }
 
 export interface StepOutcome {
@@ -153,6 +165,8 @@ export async function executeStep(
     runStartedAt?: number;
     /** Base URL for relative `request` steps. */
     baseUrl?: string;
+    /** Optional AI note that describes a visual mismatch (baseline, current). */
+    visualNote?: (baseline: Buffer, current: Buffer) => Promise<string | undefined>;
   } = {},
 ): Promise<StepOutcome> {
   // Fill {{name}} values captured by earlier query / email / sms steps.
@@ -257,7 +271,19 @@ export async function executeStep(
       await required(driver, 'aiAssert', 'assert', platform).call(driver, step.prompt);
       return {};
     case 'query': {
+      // Keep repeated prompts at different points in the flow independent.
+      const key = !opts.dryRun && !opts.redactor?.active && cache.useCache && cache.scope
+        ? stepCacheKey(platform, step, cache.scope, opts.visual?.stepIndex)
+        : undefined;
+      if (key && cache.data[key] && Object.hasOwn(cache.data[key], 'value')) {
+        const value = cache.data[key].value;
+        return { detail: preview(value), queryName: step.name, value, cached: true };
+      }
       const value = await required(driver, 'aiQuery', 'query', platform).call(driver, step.prompt);
+      if (key && value !== undefined) {
+        cache.data[key] = { value, savedAt: new Date().toISOString() };
+        cache.dirty = true;
+      }
       return { detail: preview(value), queryName: step.name, value };
     }
     case 'visual': {
@@ -283,6 +309,7 @@ export async function executeStep(
         const err = new Error(`Visual mismatch for "${step.name}": ${res.detail}`) as Error & {
           diffPath?: string;
           actualPath?: string;
+          visualNote?: string;
         };
         err.diffPath = res.diffRel;
         try {
@@ -291,6 +318,19 @@ export async function executeStep(
           err.message += `\nPending baseline approval: ${pending.id}`;
         } catch {
           // pending approval is best-effort
+        }
+        // An AI note explains what changed in plain words. It is best-effort
+        // and never changes the failed result.
+        if (opts.visualNote) {
+          try {
+            const baselineBuf = fs.readFileSync(baselineFile(visual.spec.file, step.name, visual.cwd));
+            if (baselineBuf.length > 0 && baselineBuf.length + shot.length < 8_000_000) {
+              const note = await opts.visualNote(baselineBuf, shot);
+              if (note) err.visualNote = note;
+            }
+          } catch {
+            // the change note is optional
+          }
         }
         throw err;
       }
@@ -392,6 +432,18 @@ export async function executeStep(
       await required(driver, 'unmock', 'unmock', platform).call(driver, step.url);
       return { detail: step.url ? 'network mock removed' : 'all network mocks removed' };
     }
+    case 'network': {
+      if (opts.dryRun) return { detail: 'simulated network conditions' };
+      await required(driver, 'network', 'network', platform).call(driver, {
+        ...(step.offline !== undefined ? { offline: step.offline } : {}),
+        ...(step.latencyMs !== undefined ? { latencyMs: step.latencyMs } : {}),
+        ...(step.downloadKbps !== undefined ? { downloadKbps: step.downloadKbps } : {}),
+        ...(step.uploadKbps !== undefined ? { uploadKbps: step.uploadKbps } : {}),
+      });
+      const parts = networkParts(step);
+      if (!step.preset && parts.length === 0) return { detail: 'network conditions reset' };
+      return { detail: describeNetwork(step, step.preset) };
+    }
     case 'a11y': {
       if (opts.dryRun) return { detail: 'simulated accessibility audit' };
       if (platform !== 'web' && platform !== 'electron') {
@@ -451,12 +503,14 @@ export function lastFailureFile(cwd = process.cwd()): string {
 }
 
 /** Resolve defaults once for both execution and comparisons with saved runs. */
-export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, 'browser' | 'viewport' | 'profile'> {
+export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, 'browser' | 'viewport' | 'profile' | 'locale' | 'timezone'> {
   const web = spec.platform === 'web' || spec.platform === 'electron';
   return {
     browser: web ? opts.browser ?? spec.browser ?? 'chromium' : undefined,
     viewport: web ? opts.viewport ?? spec.target.viewport ?? { width: 1280, height: 800 } : undefined,
     profile: opts.profile,
+    locale: spec.platform === 'web' ? opts.locale ?? spec.locale : undefined,
+    timezone: spec.platform === 'web' ? opts.timezone ?? spec.timezone : undefined,
   };
 }
 
@@ -466,6 +520,8 @@ export function specFingerprint(
   browser?: BrowserName,
   viewport?: ViewportConfig,
   profile?: string,
+  locale?: string,
+  timezone?: string,
 ): string {
   const payload = {
     file: spec.file,
@@ -476,6 +532,9 @@ export function specFingerprint(
     browser: browser ?? null,
     viewport: viewport ?? null,
     profile: profile ?? null,
+    // Preserve hashes of tests recorded before locale support.
+    ...(locale ? { locale } : {}),
+    ...(timezone ? { timezone } : {}),
     timeoutMs: spec.timeoutMs ?? 15000,
     tags: spec.tags ?? [],
     vars: spec.vars ?? {},
@@ -487,7 +546,7 @@ export function specFingerprint(
   return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
-function recordLastFailure(cwd: string, result: RunResult): void {
+function recordLastFailure(cwd: string, result: RunResult, opts: RunOptions): void {
   const failedStep = result.steps.find((s) => s.status === 'failed');
   const record = {
     runId: result.id,
@@ -503,6 +562,10 @@ function recordLastFailure(cwd: string, result: RunResult): void {
     ...(result.viewport ? { viewport: result.viewport } : {}),
     ...(result.profile ? { profile: result.profile } : {}),
     ...(result.caseLabel ? { caseLabel: result.caseLabel } : {}),
+    ...(result.locale ? { locale: result.locale } : {}),
+    ...(result.timezone ? { timezone: result.timezone } : {}),
+    ...(opts.locale && result.locale ? { localeOverride: true } : {}),
+    ...(opts.timezone && result.timezone ? { timezoneOverride: true } : {}),
   };
   const file = lastFailureFile(cwd);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -545,7 +608,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
     if (logs.length > 200) logs.shift();
     opts.onLog?.(line);
   };
-  const { browser, viewport } = runSettings(spec, opts);
+  const { browser, viewport, locale, timezone } = runSettings(spec, opts);
   const target = opts.viewport ? { ...spec.target, viewport: opts.viewport } : spec.target;
   const ctx: DriverContext = {
     runDir,
@@ -554,6 +617,8 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
     headed: !!opts.headed,
     video: !!opts.video,
     browser,
+    ...(locale ? { locale } : {}),
+    ...(timezone ? { timezoneId: timezone } : {}),
     trace: !!opts.trace,
     onLog: emitLog,
   };
@@ -588,16 +653,29 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   };
   if (browser) result.browser = browser;
   if (viewport) result.viewport = viewport;
+  if (locale) result.locale = locale;
+  if (timezone) result.timezone = timezone;
   if (spec.tags && spec.tags.length > 0) result.tags = [...spec.tags];
   if (spec.caseLabel) result.caseLabel = spec.caseLabel;
   if (opts.profile) result.profile = opts.profile;
-  result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile);
+  result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile, locale, timezone);
 
-  // AI steps are never replayed from a cache: every run calls the driver for real.
-  if (opts.cache === true || spec.cache === true) {
-    emitLog('Note: AI steps are never replayed from cache. Every step runs for real.');
+  // Replay cache: off by default. --cache or "cache: true" replays saved query results
+  // when the test fingerprint and the step match. Dry runs never use or fill it.
+  const cacheWanted = opts.cache === false ? false : opts.cache === true || spec.cache === true;
+  const cache: CacheState = { data: {}, useCache: false, dirty: false, scope: result.specHash };
+  const hasSecrets = !!spec.secrets?.length || planned.some(({ step }) => hasSecret(step));
+  if (cacheWanted && !dryRun && !hasSecrets) {
+    if (!opts.refreshCache) cache.data = loadCache(cacheFile(spec.file, cwd, cache.scope));
+    cache.useCache = true;
+    emitLog(opts.refreshCache
+      ? 'Retrying with fresh queries. A passing run will update the cache.'
+      : 'Replay cache is on: saved queries replay without a model call. Actions and assertions still run.');
+  } else if (cacheWanted && !dryRun) {
+    emitLog('Replay disabled because this test uses secrets.');
+  } else if (cacheWanted && dryRun) {
+    emitLog('Note: a dry run never uses or fills the replay cache.');
   }
-  const cache: CacheState = { data: {}, useCache: false, dirty: false };
   const redactor = new Redactor();
   for (const s of spec.secrets ?? []) redactor.add(s);
   for (const s of [...(spec.before ?? []), ...spec.steps, ...(spec.after ?? [])]) {
@@ -636,6 +714,10 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
           redactor,
           runStartedAt: startedAt.getTime(),
           baseUrl,
+          visualNote:
+            opts.visualNote !== true
+              ? undefined
+              : describeVisualChange,
         });
         // Captured values marked secret (query / email / sms) are hidden from now on.
         if (hasSecret(plan.step) && outcome.value !== undefined) {
@@ -663,6 +745,9 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
         sr.error = stepError(err);
         const diffRel = (err as { diffPath?: string }).diffPath;
         if (diffRel) sr.diff = diffRel;
+        // Model text is commentary. It must not affect error classification or verification.
+        const note = (err as { visualNote?: string }).visualNote;
+        if (note) sr.detail = 'What changed: ' + note;
         const actualRel = (err as { actualPath?: string }).actualPath;
         if (actualRel) sr.actual = actualRel;
         if (!dryRun && typeof driver.pageState === 'function') {
@@ -745,6 +830,14 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   const usage = summarizeAiUsage(aiSession);
   if (usage.calls > 0) result.aiUsage = usage;
 
+  if (!failed && cache.dirty && cache.useCache) {
+    try {
+      saveCache(cacheFile(spec.file, cwd, cache.scope), pruneCache(cache.data, cache.scope ?? ''));
+    } catch {
+      // a cache write error must not fail a run
+    }
+  }
+
   fs.writeFileSync(path.join(runDir, 'result.json'), JSON.stringify(result, null, 2));
   fs.writeFileSync(path.join(runDir, 'report.html'), renderReportHtml(result));
   fs.writeFileSync(path.join(runDir, 'report.md'), renderRunMarkdown(result));
@@ -755,7 +848,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   }
   if (failed && !dryRun && opts.recordFailure !== false) {
     try {
-      recordLastFailure(cwd, result);
+      recordLastFailure(cwd, result, opts);
     } catch {
       // last-failure tracking is best-effort
     }
@@ -770,6 +863,23 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
       if (result.status === 'failed') {
         const bad = result.steps.find((s) => s.status === 'failed');
         addMemory('run', `Test "${result.name}" (${result.file}) failed at step "${bad?.title ?? 'unknown'}"${bad?.error ? `: ${bad.error.split('\n')[0].slice(0, 160)}` : ''}`, cwd);
+      } else {
+        // A pass after a saved failure is a fix worth remembering.
+        try {
+          const saved = fs.readFileSync(lastFailureFile(cwd), 'utf8');
+          const lf = JSON.parse(saved) as Partial<RunResult> & { runId?: string; step?: string };
+          // Multiple browsers, profiles and data rows can all share the same file.
+          const sameRun = lf.specHash ? lf.specHash === result.specHash :
+            lf.caseLabel === result.caseLabel && lf.profile === result.profile &&
+            (!lf.browser || lf.browser === result.browser) &&
+            (!lf.viewport || (lf.viewport.width === result.viewport?.width && lf.viewport.height === result.viewport?.height));
+          if (lf.file === result.file && sameRun) {
+            const fixedRunId = lf.runId || crypto.createHash('sha256').update(saved).digest('hex');
+            addMemory('fix', `Test "${result.name}" (${result.file}) now passes${lf.step ? ` (was failing at "${lf.step}")` : ''}.`, cwd, fixedRunId);
+          }
+        } catch {
+          // no saved failure for this project
+        }
       }
     }
   } catch {

@@ -5,6 +5,28 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 ## Unreleased — fake test data
 
 - New `ruvi data` command writes fake users, products, and orders to `.ruvi/data.json` (`--users`, `--products`, `--orders`, `--seed`, `--currency`, `--out`, `--json`). Tests load the flat `vars` automatically, so steps can use `{{user1.email}}`, `{{product1.price}}`, `{{order1.id}}`, and more. Values are deterministic for a seed and test `vars` win.
+## Unreleased — visual change notes
+
+- With `--visual-note`, when a `visual` step mismatches and an AI model is configured, RUVI sends the baseline and current screenshots to the model and appends a short plain-English `What changed:` note to the failure. The note is best-effort and never changes the result. Visual notes are off by default.
+## Unreleased — locale and time zone settings
+
+- Web tests accept `locale` and `timezone` (for example `de-DE` and `Europe/Berlin`), and `ruvi run` accepts `--locale` and `--timezone` to override them. Values are validated, passed to the browser context, recorded in the run result and last-failure record, and included in the run fingerprint, so verify and the replay cache treat a changed locale or time zone as a new setting.
+## Unreleased — network presets
+
+- `network` step presets: `5g`, `4g`, `fast-wifi`, `3g`, `slow-wifi`, `slow-3g`, `2g`, `offline`, and `airplane` (no connection). The object form accepts `preset` with changes, for example `network: { preset: 4g, latencyMs: 150 }`. Preset limits use Chromium emulation; `offline` and `airplane` work in all browsers and Electron.
+
+## Unreleased — network conditions
+
+- Playwright exports now preserve `network` steps. Offline mode and resets work across supported browsers and Electron. Throttling requires a Chromium web test.
+
+- New `network` step for web and Electron tests: `offline`, `reset`/`online`, and an object with `offline`, `latencyMs`, `downloadKbps`, and `uploadKbps`. Offline works in Chromium, Firefox, WebKit, and Electron. Latency and speed limits use Chromium CDP emulation on web tests and give a clear error on other browsers.
+## Unreleased — better run memory
+
+- Run memory now also records when a test passes after a saved failure (kind `fix`), and failure diagnosis sends recent memory to the AI model. `ruvi memory forget <id|text>` removes one entry, `ruvi memory list` shows short ids, and prompts receive up to 20 recent entries.
+
+## Unreleased — replay cache
+
+- `cache: true` or `ruvi run --cache` now replays AI queries from passing runs in `.ruvi/cache/` without a model call. Automatic retries refresh queries, and failed runs leave the cache unchanged. The cache key includes the test fingerprint (steps, target, vars, browser, viewport, profile) and the step, so a changed test or setting runs again. Actions, assertions and tests containing secrets always run live. Dry runs, `verify`, `reproduce`, and `regression create` never read or fill the cache. `--no-cache` turns replay off. Added `ruvi cache clear` and an MCP `cache` option for `ruvi_run_test`.
 
 ## Unreleased — release-review correctness fixes
 

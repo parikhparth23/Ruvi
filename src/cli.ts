@@ -8,6 +8,7 @@ import { affectedTests, compareFiles, selectAffectedTests, testCandidates } from
 import { affectedTestsWithAi, type AiAffectedResult } from './core/ai-select.js';
 import { aiStatus, errorText, familyForModel, fetchOllamaModels, ollamaBase } from './core/ai.js';
 import { clusterRuns, formatClusters, loadRunResult } from './core/cluster.js';
+import { clearCache } from './core/cache.js';
 import { dataFile, generateFakeData, writeData } from './core/data.js';
 import { runDemo } from './core/demo.js';
 import { diagnoseSavedRun, formatDiagnosis } from './core/diagnose.js';
@@ -21,7 +22,7 @@ import { addQuarantine, isQuarantined, loadQuarantine, removeQuarantine, scanFla
 import { startInbox } from './core/inbox.js';
 import { initProject } from './core/init.js';
 import { addKnowledge, clearKnowledge, knowledgeFile, listKnowledge } from './core/knowledge.js';
-import { addMemory, clearMemory, loadMemory, memoryFile } from './core/memory.js';
+import { addMemory, clearMemory, forgetMemory, loadMemory, memoryFile } from './core/memory.js';
 import { providerStatus } from './core/providers.js';
 import { exportToPlaywright } from './core/playwright-export.js';
 import { activateProfile, applyProfile } from './core/profiles.js';
@@ -31,7 +32,7 @@ import { recordFlow } from './core/record.js';
 import { createRegression, reproduceBug, verifyBetween, verifyLastFailure } from './core/regression.js';
 import { renderJunit } from './core/report.js';
 import { runSpec } from './core/runner.js';
-import { PLATFORMS, defaultTestsDir, expandSpecCases, findTestFiles, loadSpec } from './core/spec.js';
+import { PLATFORMS, defaultTestsDir, expandSpecCases, findTestFiles, loadSpec, normalizeLocale, normalizeTimezone } from './core/spec.js';
 import type { BrowserName, Platform, RunResult, StepResult, ViewportConfig } from './core/types.js';
 import { parseBrowserList, parseViewport, parseViewportList } from './core/viewports.js';
 import { diffSnapshots, listWatchFiles } from './core/watch.js';
@@ -230,6 +231,7 @@ interface RunFlags {
   json: boolean;
   video: boolean;
   heal: boolean;
+  visualNote: boolean;
   updateBaselines: boolean;
   requireBaselines: boolean;
   changed: boolean;
@@ -249,6 +251,8 @@ interface RunFlags {
   trace: boolean;
   diagnose: boolean;
   profile?: string;
+  locale?: string;
+  timezone?: string;
 }
 
 function parseShard(value: string | undefined): RunFlags['shard'] {
@@ -298,6 +302,7 @@ async function run(args: string[]): Promise<void> {
     json: takeFlag(args, '--json'),
     video: takeFlag(args, '--video'),
     heal: takeFlag(args, '--heal'),
+    visualNote: takeFlag(args, '--visual-note'),
     updateBaselines: takeFlag(args, '--update-baselines'),
     requireBaselines: takeFlag(args, '--require-baselines'),
     changed: takeFlag(args, '--changed'),
@@ -333,7 +338,18 @@ async function run(args: string[]): Promise<void> {
     trace: takeFlag(args, '--trace'),
     diagnose: takeFlag(args, '--diagnose'),
     profile: takeOption(args, '--profile'),
+    locale: (() => {
+      const raw = takeOption(args, '--locale');
+      return raw === undefined ? undefined : normalizeLocale(raw, '--locale');
+    })(),
+    timezone: (() => {
+      const raw = takeOption(args, '--timezone');
+      return raw === undefined ? undefined : normalizeTimezone(raw, '--timezone');
+    })(),
   };
+  if (takeFlag(args, '--no-visual-note') && flags.visualNote) {
+    throw new Error('Use either --visual-note or --no-visual-note.');
+  }
   if (flags.ai && !flags.changed) {
     throw new Error('--ai works with --changed: ruvi run --changed --ai (it lets the AI model pick tests for the git diff).');
   }
@@ -349,8 +365,11 @@ async function run(args: string[]): Promise<void> {
   // --json and --junit - print only machine-readable output on stdout.
   const quiet = flags.json || flags.junit === '-';
   const note = (line: string) => (quiet ? console.error(line) : console.log(line));
-  if (flags.forceCache && !flags.noCache) {
-    note('Note: AI steps are never replayed from cache in this version.');
+  if (flags.forceCache && flags.noCache) {
+    throw new Error('Use --cache or --no-cache, not both.');
+  }
+  if (flags.forceCache && flags.dryRun) {
+    note('[dry run] The replay cache is not used in a dry run.');
   }
 
   const cwd = process.cwd();
@@ -532,9 +551,14 @@ async function run(args: string[]): Promise<void> {
             diagnose: flags.diagnose,
             ...(variant.browser ? { browser: variant.browser } : {}),
             ...(variant.viewport ? { viewport: variant.viewport } : {}),
+            ...(flags.locale ? { locale: flags.locale } : {}),
+            ...(flags.timezone ? { timezone: flags.timezone } : {}),
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
+            visualNote: flags.visualNote,
             requireBaselines: flags.requireBaselines,
+            cache: flags.noCache ? false : flags.forceCache ? true : undefined,
+            refreshCache: a > 1,
             onStep: (sr) => say(stepLine(sr)),
             onLog: (line) => say(`         · ${line}`),
           });
@@ -1153,6 +1177,15 @@ function statsCmd(args: string[]): void {
   if (flaky.length > 0) console.log(`\n${flaky.length} flaky test(s) are not quarantined yet. Run: ruvi quarantine scan`);
 }
 
+function cacheCmd(args: string[]): void {
+  const cwd = process.cwd();
+  const sub = args[0] ?? 'clear';
+  if (sub !== 'clear') throw new Error('Usage: ruvi cache clear [test.yaml]');
+  const file = args[1];
+  const removed = clearCache(cwd, file ? path.resolve(cwd, file) : undefined);
+  console.log(removed > 0 ? `Removed ${removed} replay cache file(s).` : 'No replay cache to clear.');
+}
+
 function dataCmd(args: string[]): void {
   const cwd = process.cwd();
   const count = (name: string): number => {
@@ -1207,12 +1240,19 @@ function dataCmd(args: string[]): void {
 
 function memoryCmd(args: string[]): void {
   const cwd = process.cwd();
-  const sub = args[0] === 'add' || args[0] === 'list' || args[0] === 'clear' ? args.shift()! : 'list';
+  const sub = args[0] === 'add' || args[0] === 'list' || args[0] === 'forget' || args[0] === 'clear' ? args.shift()! : 'list';
   if (sub === 'add') {
     const text = args.join(' ').trim();
     if (!text) throw new Error('Usage: ruvi memory add "something the AI agents should remember"');
     const entry = addMemory('note', text, cwd);
     console.log(entry ? `Saved to memory (${path.relative(cwd, memoryFile(cwd)) || 'memory.json'}).` : 'The same note is already in recent memory.');
+    return;
+  }
+  if (sub === 'forget') {
+    const match = args.join(' ').trim();
+    if (!match) throw new Error('Usage: ruvi memory forget <id|text>   (get an id from: ruvi memory list)');
+    const removed = forgetMemory(cwd, match);
+    console.log(removed.length > 0 ? `Forgot ${removed.length} entr${removed.length === 1 ? 'y' : 'ies'}.` : `No memory entry matches "${match}".`);
     return;
   }
   if (sub === 'clear') {
@@ -1222,9 +1262,9 @@ function memoryCmd(args: string[]): void {
   }
   const entries = loadMemory(cwd);
   console.log(`Memory (${entries.length} entr${entries.length === 1 ? 'y' : 'ies'})`);
-  for (const e of entries) console.log(`  [${e.kind.padEnd(7)}] ${e.at.slice(0, 16).replace('T', ' ')}  ${e.text}`);
+  for (const e of entries) console.log(`  [${e.kind.padEnd(7)}] ${e.at.slice(0, 16).replace('T', ' ')}  ${e.id.slice(0, 8)}  ${e.text}`);
   if (entries.length === 0) {
-    console.log('  (empty) Entries are added after failed runs, healed selectors, flaky flips, and explore sessions. Add one with: ruvi memory add "..."');
+    console.log('  (empty) Entries are added after failed runs, fixed tests, healed selectors, flaky flips, and explore sessions. Add one with: ruvi memory add "..."');
   }
 }
 
@@ -1642,7 +1682,8 @@ Usage:
   ruvi record <url> [options]         Record clicks and typing into a YAML test
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
-  ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
+  ruvi memory [list | add "note" | forget <id|text> | clear]   What RUVI learned from past runs
+  ruvi cache [clear]                  Remove saved query replay entries (.ruvi/cache)
   ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   Only .ruvi/data.json loads automatically
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context
@@ -1665,9 +1706,14 @@ Run options:
   --viewport name  Run web tests at one viewport: desktop, tablet, phone, or WIDTHxHEIGHT
   --viewports list Run web tests at several viewports: desktop,tablet,phone
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
+  --locale tag     Browser language for web tests, for example --locale de-DE
+  --timezone name  Browser time zone for web tests, for example --timezone Europe/Berlin
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
-  --cache, --no-cache  Accepted for old scripts; AI steps are never replayed from a cache
+  --cache          Replay saved queries when the test and settings match (no model call)
+  --no-cache       Never replay queries, even when the test sets cache: true
+  --visual-note    Send mismatched screenshots to the configured AI model for a change note
+  --no-visual-note Keep visual checks local (default)
   --parallel N     Run up to N test files at the same time (default 1)
   --retries N      Retry a failed test up to N times
   --changed        Run only tests affected by the git diff (with --base ref)
@@ -1809,6 +1855,9 @@ async function main(): Promise<void> {
       break;
     case 'memory':
       memoryCmd(args);
+      break;
+    case 'cache':
+      cacheCmd(args);
       break;
     case 'data':
       dataCmd(args);
