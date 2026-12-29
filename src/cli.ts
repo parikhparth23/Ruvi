@@ -375,6 +375,8 @@ async function run(args: string[]): Promise<void> {
 
   const cwd = process.cwd();
   const activeProfile = activateProfile(cwd, flags.profile);
+  // Midscene prints its report path to stdout unless silenced before it loads.
+  if (quiet) process.env.MIDSCENE_REPORT_QUIET = 'true';
   try {
   const inputs = args.length > 0 ? args : [defaultTestsDir(cwd)];
   let files: string[];

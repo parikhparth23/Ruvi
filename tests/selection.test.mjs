@@ -119,6 +119,26 @@ test('locale and worker-specific validation do not shift tests into another shar
   assert.deepEqual([...one, ...two].sort(), ['tests/a.txt', 'tests/z.yaml', 'tests/ä.yaml']);
 });
 
+test('device report paths stay out of JSON and JUnit on stdout', t => {
+  const { write, call } = project(t);
+  write('tests/shop.yaml', 'platform: ios\nsteps:\n  - wait: 1\n');
+  const driver = new URL('../dist/drivers/device.js', import.meta.url).href;
+  const mock = write('mock.mjs', [
+    `import { DeviceDriver } from ${JSON.stringify(driver)};`,
+    'DeviceDriver.prototype.init = async function () {',
+    "  if (process.env.MIDSCENE_REPORT_QUIET !== 'true') console.log('Midscene - report file updated: report.html');",
+    '};',
+  ].join('\n'));
+  const run = (...args) => call(process.execPath, ['--import', pathToFileURL(mock).href, cli, 'run', 'tests', ...args]);
+  const json = run('--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).status, 'passed');
+  const junit = run('--junit', '-');
+  assert.equal(junit.status, 0, junit.stderr);
+  assert.match(junit.stdout, /^<\?xml[\s\S]*<\/testsuites>\s*$/);
+  assert.match(run().stdout, /Midscene - report file updated/);
+});
+
 test('dry-run selection is offline and writes only JUnit XML to stdout', t => {
   const { write, root, commit, env, call } = project(t);
   const mock = write('mock.mjs', [
