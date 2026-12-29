@@ -94,22 +94,34 @@ function dateCandidates(locale: string, iso: string, style?: I18nDateStyle): str
   return [...new Set(out.map(normalizeSpace).filter(Boolean))];
 }
 
-function numberCandidates(locale: string, value: number): string[] {
-  // Avoid a rounded default (1.2345 must not pass as 1.235).
-  return [normalizeSpace(new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 }).format(value))];
-}
-
 // Match whole formatted values, including non-Latin digits and grouping.
 // For example, 12 should not pass on 112.50, -12, or the end of 1,012.
-function includesValue(text: string, value: string): boolean {
+function includesValue(text: string, value: string, numberFormat?: Intl.NumberFormat): boolean {
+  const decimal = numberFormat?.formatToParts(0.1).find(part => part.type === 'decimal')?.value;
+  const zero = numberFormat?.format(0);
   let from = 0;
   while (from < text.length) {
     const index = text.indexOf(value, from);
     if (index < 0) return false;
-    const left = text.slice(Math.max(0, index - 6), index);
-    const right = text.slice(index + value.length, index + value.length + 6);
-    if (!/(?:[\p{Nd}−+-]|\p{Nd}[.,٫٬/’'])$/u.test(left) &&
-        !/^(?:\p{Nd}|[.,٫٬/’']\p{Nd})/u.test(right)) return true;
+    let end = index + value.length;
+    // Plain numbers allow extra fractional zeros. Currency keeps its own precision.
+    if (decimal && zero) {
+      const fraction = value.includes(decimal);
+      if (!fraction && text.startsWith(decimal + zero, end)) end += decimal.length;
+      if (fraction || end > index + value.length) {
+        while (text.startsWith(zero, end)) end += zero.length;
+      }
+    }
+    const left = text.slice(Math.max(0, index - 10), index);
+    const right = text.slice(end, end + 10);
+    // French group separators normalize to spaces. A year or fractional
+    // amount followed by a separate three-digit value is not a group.
+    const groupStart = /(?:^|[^\p{Nd}.,٫٬/’'])\p{Nd}{1,3}$/u;
+    const groupedLeft = left.endsWith(' ') && groupStart.test(left.slice(0, -1)) && /^\p{Nd}{3}(?!\p{Nd})/u.test(value);
+    const groupedRight = end === index + value.length && groupStart.test(value) && /^ \p{Nd}{3}(?!\p{Nd})/u.test(right);
+    const signed = /[−+-] ?(?:(?:\p{Sc}|[A-Z]{3}) ?)?$/u.test(left);
+    if (!groupedLeft && !groupedRight && !signed &&
+        !/\p{Nd}[.,٫٬/’']?$/u.test(left) && !/^[.,٫٬/’']?\p{Nd}/u.test(right)) return true;
     from = index + 1;
   }
   return false;
@@ -231,12 +243,14 @@ export function checkI18nText(input: I18nPageInput): I18nIssue[] {
   }
 
   if (input.number !== undefined) {
-    const candidates = numberCandidates(locale, input.number);
-    if (!candidates.some((c) => includesValue(text, c))) {
+    // Avoid a rounded default (1.2345 must not pass as 1.235).
+    const format = new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 });
+    const candidate = normalizeSpace(format.format(input.number));
+    if (!includesValue(text, candidate, format)) {
       issues.push({
         rule: 'number-format',
         severity: 'medium',
-        message: `Number ${input.number} is not shown in a ${locale} format. Expected one of: ${candidates.slice(0, 3).join(', ')}.`,
+        message: `Number ${input.number} is missing in ${locale} format. Expected ${candidate}.`,
       });
     }
   }

@@ -82,6 +82,39 @@ test('checkI18nText passes correct de-DE language, date, number and currency for
   assert.deepEqual(us, []);
 });
 
+test('number checks accept localized trailing fractional zeros without rounding or matching prefixes', () => {
+  for (const [locale, number, text] of [
+    ['en-US', 1234.5, '1,234.50'],
+    ['en-US', 1234, 'Total 1,234.00.'],
+    ['en-US', -1234.5, '-1,234.500'],
+    ['de-DE', 1234.5, 'Preis 1.234,50 €'],
+    ['fr-FR', 1234.5, '1\u202f234,50 €'],
+    ['ar-EG-u-nu-arab', 1234.5, '١٬٢٣٤٫٥٠'],
+  ]) {
+    assert.deepEqual(checkI18nText({ locale, number, text }), [], text);
+  }
+  for (const text of ['1,234.501', '1,234.59', '11,234.50', '1.234,50', '-1,234.50', '-$1,234.50']) {
+    assert.equal(checkI18nText({ locale: 'en-US', number: 1234.5, text })[0]?.rule, 'number-format', text);
+  }
+});
+
+test('numbers and currency respect grouping boundaries, signs and currency precision', () => {
+  const fr = { locale: 'fr-FR', text: '1\u202f234,50 €' };
+  assert.deepEqual(checkI18nText({ ...fr, number: 1234.5, currency: { amount: 1234.5, code: 'EUR' } }), []);
+  const partial = checkI18nText({ ...fr, number: 234.5, currency: { amount: 234.5, code: 'EUR' } });
+  assert.deepEqual(partial.map(i => i.rule), ['number-format', 'currency-format']);
+  assert.equal(checkI18nText({ ...fr, number: 1 })[0]?.rule, 'number-format');
+  assert.deepEqual(checkI18nText({
+    locale: 'de-DE', text: '31.12.2026 123,45 €', date: '2026-12-31',
+    number: 123.45, currency: { amount: 123.45, code: 'EUR' },
+  }), []);
+  const us = { locale: 'en-US', currency: { amount: 1234.5, code: 'USD' } };
+  assert.deepEqual(checkI18nText({ ...us, text: '$1,234.50' }), []);
+  for (const text of ['-$1,234.50', '$1,234.501', '$1,234.5', '$1,234.51']) {
+    assert.equal(checkI18nText({ ...us, text })[0]?.rule, 'currency-format', text);
+  }
+});
+
 test('checkI18nText finds wrong language, wrong formats and untranslated tokens', () => {
   const issues = checkI18nText({
     locale: 'de-DE',
@@ -215,7 +248,7 @@ test('i18n step runs against a real page with locale from the test', async (t) =
       'target:',
       `  url: ${base}/good.html`,
       'steps:',
-      '  - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }',
+      '  - i18n: { date: "2026-12-31", number: 1234.5, currency: { amount: 1234.5, code: EUR } }',
     ].join('\n'),
   );
   const goodRun = await runCli(cwd, ['run', 'tests/good.yaml', '--json']);

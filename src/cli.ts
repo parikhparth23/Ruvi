@@ -1644,7 +1644,7 @@ Run options:
   --viewport name  Run web tests at one viewport: desktop, tablet, phone, or WIDTHxHEIGHT
   --viewports list Run web tests at several viewports: desktop,tablet,phone
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
-  --locale tag     Browser language or expected mobile formats, for example --locale de-DE
+  --locale tag     Browser language or expected Electron and mobile formats, for example --locale de-DE
   --locales list   Run web tests once per locale, for example --locales de-DE,ar-SA,he-IL (RTL and pseudo included)
   --timezone name  Browser time zone for web tests, for example --timezone Europe/Berlin
   --update-baselines   Replace visual baselines with the current screenshots

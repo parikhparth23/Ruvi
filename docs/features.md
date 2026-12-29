@@ -316,9 +316,14 @@ error. `unmock` removes mocks.
 
 ### Internationalization checks (`i18n`)
 
-Set `locale` (and `timezone`) on the test, then add an `i18n` step. The step
+Set `locale` on the test, then add an `i18n` step. The step
 checks the page language, looks for untranslated keys or placeholders, and
 checks that dates, numbers, and currency use the locale format.
+
+For web tests, `locale` sets the browser language and `timezone` sets the
+browser time zone. On Electron, `locale` or `--locale` sets the language and
+format the check expects. Configure the app language separately. The operating
+system settings stay unchanged.
 
 ```yaml
 platform: web
@@ -331,7 +336,7 @@ steps:
   - i18n: de-DE                               # same, with an explicit locale
   - i18n:
       date: "2026-12-31"                       # page must show 31.12.2026 (de-DE)
-      number: 1234.5                         # page must show 1.234,5
+      number: 1234.5                         # accepts 1.234,5 or 1.234,50
       currency: { amount: 1234.5, code: EUR }   # page must show 1.234,50 €
       ignore: ["demo.app", "v1.2"]            # text that is not a missing key
 ```
@@ -384,8 +389,9 @@ steps:
 Pseudo runs also use the untranslated scan, so raw keys and `{{name}}`
 placeholders are still caught. `untranslated: false` turns that scan off.
 
-- Offline and deterministic: formats come from the browser locale settings
-  plus local `Intl` formatting. No model call.
+- The checks use local `Intl` formatting and need no model call.
+- A number may have extra trailing fractional zeros. Currency uses the
+  precision of the currency code, such as two decimal places for USD.
 - The step locale wins over the test `locale` (which you can also set with
   `ruvi run --locale`).
 - `date-format`, `number-format`, and `currency-format` need a locale. The

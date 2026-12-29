@@ -4,7 +4,7 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
 ## Unreleased — native i18n
 
-- The `i18n` step now runs on Android and iOS. It reads visible text from the native screen tree and runs `untranslated`, `pseudo-locale`, `date-format`, `number-format`, and `currency-format`. `html-lang` and `text-direction` stay web and Electron only. Native desktop returns a clear not-supported error. Native checks were tested with recorded tree fixtures, not on live devices.
+- The `i18n` step now runs on Android and iOS. It reads visible text from the native screen tree and runs `untranslated`, `pseudo-locale`, `date-format`, `number-format`, and `currency-format`. `html-lang` and `text-direction` stay web and Electron only. Native desktop returns a clear not-supported error. Tests used recorded trees, an Android API 37 emulator and an iOS 27.3 simulator.
 
 ## Unreleased — i18n for RTL, pseudo-locales and locale matrices
 
@@ -13,7 +13,9 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
 ## Unreleased — i18n checks
 
-- New `i18n` step for web and Electron tests. With `locale` set on the test (or in the step, or with `--locale`), it checks the page `<html lang>`, finds untranslated keys and placeholders (`checkout.form.title`, `{{name}}`, `%s`, `[missing: ...]`; skip expected text with `ignore`), and checks that `date`, `number`, and `currency` values appear in the locale format using `Intl`. `untranslated: false` turns off the key scan. Formats a step failure with rule, severity and expected text.
+- The new `i18n` step checks the page language, untranslated keys and placeholders, and localized dates, numbers and currency on web and Electron. Use `ignore` to skip expected text or `untranslated: false` to turn off the key scan.
+- A step can specify its own locale or inherit it from the test or `--locale`. For Electron this sets the expected format and language. It leaves the app and OS settings unchanged.
+- Number checks accept trailing fractional zeros such as `1,234.50` for `1234.5` in English (US). Number and currency checks reject partial matches inside larger amounts.
 
 ## Unreleased — locale and time zone settings
 

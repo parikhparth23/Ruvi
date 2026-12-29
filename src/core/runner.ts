@@ -61,7 +61,7 @@ export interface RunOptions {
   browser?: BrowserName;
   /** Viewport override for web and Electron tests. */
   viewport?: ViewportConfig;
-  /** Locale for web contexts and native format checks, for example "de-DE". */
+  /** Locale for web contexts and i18n checks, for example "de-DE". */
   locale?: string;
   /** Time zone override for web tests, for example "Europe/Berlin". */
   timezone?: string;
@@ -491,7 +491,7 @@ export function runSettings(spec: TestSpec, opts: RunOptions): Pick<RunResult, '
     browser: web ? opts.browser ?? spec.browser ?? 'chromium' : undefined,
     viewport: web ? opts.viewport ?? spec.target.viewport ?? { width: 1280, height: 800 } : undefined,
     profile: opts.profile,
-    locale: ['web', 'android', 'ios'].includes(spec.platform) ? opts.locale ?? spec.locale : undefined,
+    locale: ['web', 'electron', 'android', 'ios'].includes(spec.platform) ? opts.locale ?? spec.locale : undefined,
     timezone: spec.platform === 'web' ? opts.timezone ?? spec.timezone : undefined,
   };
 }

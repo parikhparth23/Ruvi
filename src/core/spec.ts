@@ -9,7 +9,7 @@ export const PLATFORMS: Platform[] = ['web', 'android', 'ios', 'desktop', 'elect
 export const ENGINES: Engine[] = ['playwright', 'midscene', 'maestro'];
 export const BROWSERS: BrowserName[] = ['chromium', 'firefox', 'webkit'];
 
-/** Canonical browser locale tag, for example "de-DE". */
+/** Canonical locale tag for browser settings and i18n checks, for example "de-DE". */
 export function normalizeLocale(raw: unknown, where: string): string {
   if (typeof raw !== 'string' || !raw.trim()) {
     throw new Error(`${where} needs a locale such as "de-DE".`);
@@ -1003,8 +1003,8 @@ export function parseSpec(text: string, file: string): TestSpec {
   }
 
   if (root.locale !== undefined) {
-    if (!['web', 'android', 'ios'].includes(platform)) {
-      throw new Error(`${file}: "locale" is only for web, Android and iOS.`);
+    if (!['web', 'electron', 'android', 'ios'].includes(platform)) {
+      throw new Error(`${file}: "locale" is only for web, Electron, Android and iOS.`);
     }
     spec.locale = normalizeLocale(root.locale, `${file}: locale`);
   }

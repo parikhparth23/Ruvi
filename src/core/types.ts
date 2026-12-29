@@ -138,7 +138,7 @@ export interface TestSpec {
   tags?: string[];
   /** Browser for web tests. Default chromium. */
   browser?: BrowserName;
-  /** Browser language or expected native format locale, for example "de-DE". */
+  /** Browser language or expected locale for Electron and mobile i18n checks. */
   locale?: string;
   /** Browser time zone for web tests, for example "Europe/Berlin". */
   timezone?: string;
@@ -248,7 +248,7 @@ export interface RunResult {
   browser?: BrowserName;
   /** Viewport used for a web run. */
   viewport?: ViewportConfig;
-  /** Locale used for web or native format checks. */
+  /** Locale used for web, Electron or mobile i18n checks. */
   locale?: string;
   /** Time zone used for a web run. */
   timezone?: string;
