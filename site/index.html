@@ -1084,15 +1084,15 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <dt>Selector steps</dt>
               <dd>Pin the critical path to exact elements with <code>click</code>, <code>fill</code>, <code>select</code>, <code>upload</code>, <code>download</code>, <code>drag</code>, <code>press</code>, <code>expectText</code>, and <code>expectVisible</code>.</dd>
               <dt>Data, browsers and profiles</dt>
-              <dd><code>cases</code> runs one test per data row, and <code>before</code>/<code>after</code> hooks always clean up. Test the matrix with <code>--browser chromium,firefox,webkit</code> and <code>--viewport</code> or <code>--viewports desktop,tablet,phone</code>. Named profiles in <code>.ruvi/config.yaml</code> switch target, env, vars and timeout with <code>--profile</code>.</dd>
+              <dd><code>cases</code> runs one test per data row, and <code>before</code>/<code>after</code> hooks always clean up. Test the matrix with <code>--browser chromium,firefox,webkit</code> and <code>--viewport</code> or <code>--viewports desktop,tablet,phone</code>. Set <code>locale</code> and <code>timezone</code> (or <code>--locale</code> / <code>--timezone</code>) to check other languages and regions. Named profiles in <code>.ruvi/config.yaml</code> switch target, env, vars and timeout with <code>--profile</code>.</dd>
               <dt>API, mocks and checks</dt>
-              <dd>Call HTTP APIs with <code>request</code>, save values for later steps, and fake or delay requests with <code>mock</code>/<code>unmock</code>. <code>performance</code> checks timing and transfer limits. <code>a11y</code> catches lang, title, alt, label, button name and duplicate id issues, plus heading order, text contrast, focusable content inside <code>aria-hidden</code>, a missing main landmark, empty headings, broken ARIA references and roles, bad list markup, zoom-blocking viewport, small targets (24x24 px), videos without captions, and links with the same text that go to different pages. It reads shadow DOM and frames, and takes <code>rules</code>, <code>ignore</code>, <code>wcag: A|AA</code>, and <code>exclude</code> options. On Android and iOS, <code>a11y</code> reads the native screen tree and checks labels, images, touch-target size, duplicate labels, overlapping click areas, repeated text as label, and Android text fields (native desktop is not supported).</dd>
+              <dd>Call HTTP APIs with <code>request</code>, save values for later steps, and fake or delay requests with <code>mock</code>/<code>unmock</code>. <code>network</code> simulates offline, airplane mode, and 5G, 4G, fast or slow Wi-Fi, 3G, slow-3G or 2G presets, or custom latency and speed limits (limits on Chromium). <code>performance</code> checks timing and transfer limits. <code>a11y</code> catches lang, title, alt, label, button name and duplicate id issues, plus heading order, text contrast, focusable content inside <code>aria-hidden</code>, a missing main landmark, empty headings, broken ARIA references and roles, bad list markup, zoom-blocking viewport, small targets (24x24 px), videos without captions, and links with the same text that go to different pages. It reads shadow DOM and frames, and takes <code>rules</code>, <code>ignore</code>, <code>wcag: A|AA</code>, and <code>exclude</code> options. On Android and iOS, <code>a11y</code> reads the native screen tree and checks labels, images, touch-target size, duplicate labels, overlapping click areas, repeated text as label, and Android text fields (native desktop is not supported).</dd>
               <dt>Test generation</dt>
               <dd>Point <code>ruvi generate &lt;url&gt; --brief "…"</code> at a page and a short brief. It writes the YAML test for you.</dd>
               <dt>Flow recording</dt>
               <dd>Click through the flow once. <code>ruvi record &lt;url&gt;</code> turns your clicks, typing, selects, uploads, and drags in a real browser into a test.</dd>
               <dt>Modules and variables</dt>
-              <dd>Write a sign-in flow once, reuse it with <code>use: sign-in</code>, and pass values between steps with <code>{{name}}</code>.</dd>
+              <dd>Write a sign-in flow once, reuse it with <code>use: sign-in</code>, and pass values between steps with <code>{{name}}</code>. <code>ruvi data</code> fills <code>{{user1.email}}</code>, <code>{{product1.sku}}</code>, and <code>{{order1.id}}</code> with fake test data.</dd>
             </dl>
           </div>
           <div class="feat-col">
@@ -1102,7 +1102,7 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <dt>Self-healing selectors</dt>
               <dd>A renamed button breaks a selector. <code>--heal</code> asks the model for a new selector, checks that it is visible, and retries the step once.</dd>
               <dt>Visual diff</dt>
-              <dd>Catch unintended visual changes. A <code>visual</code> step compares pixels to a baseline, with optional masks and clips, and writes a red-marked diff image.</dd>
+              <dd>Catch unintended visual changes. A <code>visual</code> step compares pixels to a baseline, with optional masks and clips, and writes a red-marked diff image. Use <code>--visual-note</code> to send both images to the configured model for a short description of the change.</dd>
               <dt>Diagnosis and trace</dt>
               <dd>Every failed run gets a local diagnosis with a cause, evidence and next steps. Add <code>--diagnose</code> for AI diagnosis. <code>--trace</code> saves a Playwright trace; <code>ruvi trace</code> opens it or prints its path.</dd>
               <dt>Bug to verified fix</dt>
@@ -1192,7 +1192,8 @@ node dist/cli.js run examples/tests/electron-demo.yaml</pre></div>
               <tr><td>ruvi maestro &lt;file&gt;</td><td>Prints the Maestro flow for a test. Add <code>engine: maestro</code> to run it with the Maestro CLI.</td></tr>
               <tr><td>ruvi inbox</td><td>Starts the local inbox for <code>email</code> and <code>sms</code> one-time-code steps. MailSlurp, IMAP, and Twilio can replace it for real messages.</td></tr>
               <tr><td>ruvi knowledge [add|list|clear]</td><td>Stores notes that AI agents read across runs.</td></tr>
-              <tr><td>ruvi memory [add|list|clear]</td><td>Stores what RUVI learned from past runs.</td></tr>
+              <tr><td>ruvi memory [add|list|forget|clear]</td><td>Stores what RUVI learned from past runs: failures, healed selectors, fixes, flaky tests. AI prompts use it as context. Forget one entry by id or text.</td></tr>
+              <tr><td>ruvi data</td><td>Writes fake users, products, and orders to <code>.ruvi/data.json</code>. Tests use them as <code>{{user1.email}}</code>, <code>{{order1.total}}</code>, and more. Deterministic with <code>--seed</code>; no model or internet.</td></tr>
               <tr><td>ruvi init [--dir d]</td><td>Writes a starter test and a GitHub Actions workflow.</td></tr>
               <tr><td>ruvi serve</td><td>Starts the local dashboard at <code>/app</code> and prints the URL with an access token. In a RUVI source checkout, the website is available at <code>/</code>.</td></tr>
               <tr><td>ruvi mcp</td><td>Starts the MCP server for coding agents.</td></tr>
@@ -1231,7 +1232,7 @@ Check that the page shows "Thank you for your order!".</pre></div>
             <ol class="steps">
               <li><b>Load and check</b><span>The YAML parser checks every step before anything runs. Bad steps fail with the file and line.</span></li>
               <li><b>Pick a driver</b><span>Web and Electron use Playwright. Android uses Midscene over adb. iOS uses WebDriverAgent. Desktop uses Midscene’s computer engine.</span></li>
-              <li><b>Run the steps in order</b><span>A failed step takes a screenshot and stops the test. <code>--heal</code> can repair a broken click or fill selector once. AI steps are never replayed from a cache: every run calls the model and does each action for real.</span></li>
+              <li><b>Run the steps in order</b><span>A failed step takes a screenshot and stops the test. <code>--heal</code> can repair a broken click or fill selector once. With <code>cache: true</code> or <code>--cache</code>, a saved query replays with no model call when the test and settings match. Verify and reproduce runs always call the model.</span></li>
               <li><b>Write the report</b><span><code>runs/&lt;id&gt;/report.html</code>, <code>report.md</code>, <code>result.json</code>, and screenshots or video in <code>artifacts/</code>.</span></li>
             </ol>
           </div>

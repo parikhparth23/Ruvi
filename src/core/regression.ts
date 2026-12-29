@@ -449,13 +449,13 @@ function matchesReproduction(
   cwd: string,
   record: RegressionRecord,
   spec: TestSpec,
-  settings: Pick<RunResult, 'browser' | 'viewport' | 'profile'>,
+  settings: Pick<RunResult, 'browser' | 'viewport' | 'profile' | 'locale' | 'timezone'>,
 ): boolean {
   const proof = record.reproduction;
   if (!proof) return false;
   const expected = proof.specHash ?? savedRun(cwd, proof.runId)?.specHash;
   const file = path.resolve(cwd, proof.specFile ?? record.testFile);
-  return !!expected && expected === specFingerprint({ ...spec, file }, settings.browser, settings.viewport, settings.profile);
+  return !!expected && expected === specFingerprint({ ...spec, file }, settings.browser, settings.viewport, settings.profile, settings.locale, settings.timezone);
 }
 
 export async function createRegressionFromContext(
@@ -474,7 +474,7 @@ export async function createRegressionFromContext(
       if (!matchesGeneratedTest(cwd, existing)) {
         reason = 'the saved test has changed since it was generated';
       } else if (existing.reproduction) {
-        const spec = applyProfile(loadSpec(file), active.profile);
+        const spec = applyProfile(loadSpec(file, undefined, cwd), active.profile);
         const settings = runSettings(spec, { ...opts, profile: active.name });
         if (!matchesReproduction(cwd, existing, spec, settings)) {
           reason = 'the saved result belongs to different test settings';
@@ -541,6 +541,8 @@ export async function createRegressionFromContext(
         diagnose: opts.diagnose,
         profile: active.name,
         dryRun: opts.dryRun,
+        // Regression checks never replay AI steps from the cache.
+        cache: false,
       });
       if (!opts.dryRun) {
         const assessed = assessReproduction(ctx, run);
@@ -607,6 +609,8 @@ export async function reproduceBug(
       diagnose: opts.diagnose,
       profile: active.name,
       dryRun: opts.dryRun,
+      // Reproductions never replay AI steps from the cache.
+      cache: false,
     });
     const assessed = assessReproduction(ctx, run);
     if (!opts.dryRun) {
@@ -654,6 +658,10 @@ interface FailureRecord {
   profile?: string;
   browser?: string;
   viewport?: unknown;
+  locale?: string;
+  timezone?: string;
+  localeOverride?: boolean;
+  timezoneOverride?: boolean;
   caseLabel?: string;
 }
 
@@ -723,14 +731,14 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
   const profileName = opts.profile ?? lf.profile ?? previous?.profile ?? '';
   const active = activateProfile(cwd, profileName);
   try {
-    const baseSpec = loadSpec(fileAbs);
+    const baseSpec = loadSpec(fileAbs, undefined, cwd);
     const baseExpanded = expandSpecCases(baseSpec);
     const label = lf.caseLabel ?? previous?.caseLabel;
     const candidates = label ? baseExpanded.filter((s) => s.caseLabel === label) : baseExpanded;
     const previousHash = previous?.specHash;
     // Case names are display labels and may repeat. Resolve duplicates by the original run.
     const baseSelected = candidates.length === 1 ? candidates[0] : candidates.find((row) =>
-      specFingerprint(applyProfile(row, active.profile), previous?.browser, previous?.viewport, active.name) === previousHash,
+      specFingerprint(applyProfile(row, active.profile), previous?.browser, previous?.viewport, active.name, previous?.locale, previous?.timezone) === previousHash,
     );
     if (!baseSelected) {
       return { mode: 'last-failure', passed: false, summary: `NOT VERIFIED — cannot identify the original data row in ${relFile}.` };
@@ -748,18 +756,24 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
       rawViewport.height > 0
         ? rawViewport
         : undefined;
+    const lfLocale = lf.localeOverride && typeof lf.locale === 'string' && lf.locale.trim() ? lf.locale : undefined;
+    const lfTimezone = lf.timezoneOverride && typeof lf.timezone === 'string' && lf.timezone.trim() ? lf.timezone : undefined;
     const run = await runSpec(spec, {
       cwd,
       headed: opts.headed,
       trace: opts.trace,
       browser: opts.browser ?? lfBrowser,
       viewport: opts.viewport ?? lfViewport,
+      ...(lfLocale ? { locale: lfLocale } : {}),
+      ...(lfTimezone ? { timezone: lfTimezone } : {}),
       diagnose: opts.diagnose,
       profile: active.name,
       dryRun: opts.dryRun,
       recordFailure: false,
       // Verification must never create a missing baseline and call that a pass.
       requireBaselines: true,
+      // Verification must rerun every step for real.
+      cache: false,
     });
     const failedStep = run.steps.find((s) => s.status === 'failed');
     const currentError = [failedStep?.error, run.error].filter(Boolean).join('\n');
@@ -786,7 +800,7 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
     const proof = linked || repro ? confirmedFailure(cwd, linked, repro, previous) : undefined;
     const reproductionUnconfirmed = !!(linked || repro) && !proof;
     const proofHash = proof?.specFile
-      ? specFingerprint({ ...spec, file: path.resolve(cwd, proof.specFile) }, run.browser, run.viewport, run.profile)
+      ? specFingerprint({ ...spec, file: path.resolve(cwd, proof.specFile) }, run.browser, run.viewport, run.profile, run.locale, run.timezone)
       : run.specHash;
     // A separate reproduce command may have run on a different deployment.
     // Compare the destination before promotion can update or recreate its file.
@@ -917,7 +931,7 @@ export async function verifyBetween(
     for (const t of selection.tests) {
       const fileAbs = path.resolve(cwd, t.file);
       // Data-driven tests must run every case, just like "ruvi run".
-      const cases = expandSpecCases(loadSpec(fileAbs)).map((s) => applyProfile(s, active.profile));
+      const cases = expandSpecCases(loadSpec(fileAbs, undefined, cwd)).map((s) => applyProfile(s, active.profile));
       for (const spec of cases) {
         const run = await runSpec(spec, {
           cwd,
@@ -930,6 +944,7 @@ export async function verifyBetween(
           dryRun: opts.dryRun,
           // Verification must not create a baseline and report success.
           requireBaselines: true,
+          cache: false,
         });
         runs.push(run);
       }

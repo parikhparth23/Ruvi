@@ -139,7 +139,7 @@ function listTests(testsDir: string, cwd: string): TestItem[] {
   return findTestFiles(testsDir).map((abs) => {
     const item: TestItem = { file: path.relative(cwd, abs), abs };
     try {
-      const spec = loadSpec(abs);
+      const spec = loadSpec(abs, undefined, cwd);
       item.name = spec.name;
       item.platform = spec.platform;
     } catch (err) {

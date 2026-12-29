@@ -158,13 +158,52 @@ Use selectors for the critical path and AI steps where the UI changes or you
 do not want to write selectors.
 
 `timeoutMs` in the test (default 15000 on web) sets the AI step timeout.
-RUVI does not cache AI steps: every run calls the model and runs each action for
-real. `cache: true` and `--cache` are accepted for old scripts but change
-nothing; `--no-cache` is a no-op.
+
+### Replay cache (no model calls)
+
+Add `cache: true` to a test, or run `ruvi run --cache`, to save the result of
+each AI `query`. Actions and assertions always run live. Tests with secrets
+skip the cache entirely. Matching queries replay without a model call. A replayed
+step shows a `cached` tag in the report.
+
+- The cache key is the test fingerprint (steps, target, vars, browser,
+  viewport, profile) plus the step. Each combination keeps its own answers.
+  A new combination runs the query live.
+- Deterministic steps (`click`, `fill`, `expectText`, ...) always run for real.
+- Dry runs, `ruvi verify`, `ruvi reproduce`, and `ruvi regression create`
+  never read or fill the cache.
+- After you change the app under test, run `ruvi cache clear` (or pass
+  `--no-cache`) so old steps cannot hide a new bug.
+- Cache files live in `.ruvi/cache/`. Do not commit them.
 
 AI steps send a screenshot and page text to the model endpoint. With a local
 Ollama model on `127.0.0.1`, that data stays on your machine. With a remote
 `MIDSCENE_MODEL_BASE_URL`, it is sent to that endpoint.
+
+## Language and time zone
+
+Set the browser language and time zone for a web test with `locale` and
+`timezone`. Both take standard values: a language tag such as `de-DE`, and an
+IANA time zone name such as `Europe/Berlin`.
+
+```yaml
+platform: web
+locale: de-DE
+timezone: Europe/Berlin
+target:
+  url: https://shop.example.com/login
+steps:
+  - goto: https://shop.example.com/account
+  - expectText: "Bestellungen"
+```
+
+Override them for one run with `ruvi run tests/checkout.yaml --locale fr-FR
+--timezone America/New_York`. RUVI opens the browser with that locale and time
+zone, so the page renders dates, numbers, and text for that region. The values
+are part of the run fingerprint: a change to `locale` or `timezone` makes
+`verify` ask for a new run. Verification keeps explicit CLI overrides.
+Playwright exports include both settings from the test file.
+
 
 ## Visual diff
 
@@ -180,6 +219,12 @@ The first run saves the baseline to `visual-baselines/<test key>/<name>.png` in
 the project folder. This folder is not gitignored, so commit it to share
 baselines with other machines and CI. With `--require-baselines`, a missing
 baseline fails the step instead of saving a new one; use this in CI.
+
+Use `ruvi run --visual-note` to send the baseline and current screenshot
+to the configured AI model when a visual check fails. A remote model receives
+both images. Mask sensitive regions before creating the baseline and running
+the check. The report shows a short description of what changed. A model error
+leaves the mismatch in place. Visual notes are off by default.
 
 Later runs compare pixels with `pixelmatch`. A mismatch fails the step and
 writes `artifacts/step-NN-diff.png` (red = changed pixels). The default

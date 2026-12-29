@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expandSpecCases, findTestFiles, loadSpec, describeStep } from './spec.js';
 import { baselineFile } from './visual.js';
+import { chromiumThrottle, RESET_THROTTLE } from './network.js';
 import { resolveTargetUrl } from '../drivers/util.js';
 import type { Step, TestSpec } from './types.js';
 
@@ -81,6 +82,11 @@ function httpPayload(step: Extract<Step, { kind: 'request' | 'mock' }>, saved: S
 /** Escape the resolved URL at registration time. Only * is a wildcard. */
 function mockPattern(url: string, saved: Set<string>): string {
   return String.raw`new RegExp(${jsString(url, saved)}.split("*").map(part => part.replace(/[.+?^$(){}|[\]\\]/g, "\\$&")).join(".*"), "i")`;
+}
+
+function usesThrottling(spec: TestSpec): boolean {
+  return [...(spec.before ?? []), ...spec.steps, ...(spec.after ?? [])]
+    .some(step => step.kind === 'network' && chromiumThrottle(step));
 }
 
 function stepCode(step: Step, spec: TestSpec, saved: Set<string>): string[] {
@@ -197,6 +203,23 @@ function stepCode(step: Step, spec: TestSpec, saved: Set<string>): string[] {
       }
       return lines;
     }
+    case 'network': {
+      const throttle = chromiumThrottle(step);
+      if (!throttle) {
+        const reset = usesThrottling(spec)
+          ? [`if (networkSession) await networkSession.send("Network.emulateNetworkConditions", ${JSON.stringify(RESET_THROTTLE)});`]
+          : [];
+        return [...reset, `await page.context().setOffline(${!!step.offline});`];
+      }
+      return [
+        'await page.context().setOffline(false);',
+        'if (!networkSession) {',
+        '  networkSession = await page.context().newCDPSession(page);',
+        '  await networkSession.send("Network.enable");',
+        '}',
+        `await networkSession.send("Network.emulateNetworkConditions", ${JSON.stringify(throttle)});`,
+      ];
+    }
     case 'performance': {
       const lines = [
         'const metrics = await page.evaluate(() => {',
@@ -295,6 +318,8 @@ export function exportSpecToPlaywright(spec: TestSpec): string {
   const useOpts: string[] = [];
   if (!isElectron && spec.browser) useOpts.push(`browserName: ${JSON.stringify(spec.browser)}`);
   const viewport = !isElectron ? spec.target.viewport ?? { width: 1280, height: 800 } : undefined;
+  if (!isElectron && spec.locale) useOpts.push(`locale: ${JSON.stringify(spec.locale)}`);
+  if (!isElectron && spec.timezone) useOpts.push(`timezoneId: ${JSON.stringify(spec.timezone)}`);
   if (viewport) useOpts.push(`viewport: ${JSON.stringify(viewport)}`);
   // browserName forces a worker, so Playwright only accepts it at file level.
   if (useOpts.length > 0) {
@@ -309,8 +334,17 @@ export function exportSpecToPlaywright(spec: TestSpec): string {
   for (const c of cases) {
     const saved = new Set<string>();
     const title = c.caseLabel ?? c.name;
+    const throttle = usesThrottling(c);
+    if (throttle && (isElectron || (c.browser && c.browser !== 'chromium'))) {
+      throw new Error('Network latency and speed limits are only supported on Chromium web tests.');
+    }
     if (!isElectron) {
-      lines.push(`  test(${JSON.stringify(title)}, async ({ page }) => {`);
+      const fixtures = throttle ? 'page, browserName' : 'page';
+      lines.push(`  test(${JSON.stringify(title)}, async ({ ${fixtures} }) => {`);
+      if (throttle) {
+        lines.push('    if (browserName !== "chromium") throw new Error("Network limits require Chromium.");');
+        lines.push('    let networkSession: import("@playwright/test").CDPSession | undefined;');
+      }
       lines.push('    const vars: Record<string, string> = {};');
       const target = resolveTargetUrl(c.target.url, c.dir);
       if (target) {
@@ -415,7 +449,7 @@ export function exportToPlaywright(
   const used = new Set<string>();
   for (const file of files) {
     try {
-      const spec = loadSpec(file);
+      const spec = loadSpec(file, undefined, cwd);
       const code = exportSpecToPlaywright(spec);
       const base = `${path.basename(file).replace(/\.(ya?ml|txt)$/i, '')}.spec.ts`;
       let name = base;
