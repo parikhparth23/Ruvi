@@ -2,6 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { normalizeA11yRules } from './a11y.js';
+import {
+  describeNetwork,
+  isNetworkPreset,
+  NETWORK_PRESET_NAMES,
+  networkOverrides,
+  resolveNetworkConditions,
+  type NetworkConditionsInput,
+  type NetworkPreset,
+} from './network.js';
 import type { BrowserName, Engine, PerformanceThresholds, Platform, Step, TargetConfig, TestSpec, VisualClip } from './types.js';
 import { substituteDeep, substituteString } from './vars.js';
 
@@ -27,6 +36,7 @@ export const STEP_NAMES = [
   'request',
   'mock',
   'unmock',
+  'network',
   'a11y',
   'performance',
   'visual',
@@ -328,6 +338,51 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       throw new Error(`${where} (unmock) needs a URL, true, or an empty value.`);
     }
+    case 'network': {
+      if (value === 'online' || value === 'reset' || value === true || value === null || value === undefined) return { kind };
+      if (typeof value === 'string') {
+        const name = value.trim().toLowerCase();
+        if (name === 'online' || name === 'reset') return { kind };
+        if (isNetworkPreset(name)) {
+          return { kind, preset: name, ...resolveNetworkConditions(name) };
+        }
+        throw new Error(
+          `${where} (network) needs a preset (${NETWORK_PRESET_NAMES.join(', ')}), "online"/"reset", or an object such as { preset: "4g", latencyMs: 100 }.`,
+        );
+      }
+      const v = needObject(value, `${where} (network)`);
+      const allowed = ['preset', 'offline', 'latencyMs', 'downloadKbps', 'uploadKbps'];
+      for (const key of Object.keys(v)) {
+        if (!allowed.includes(key)) throw new Error(`${where} (network): unknown field "${key}". Use ${allowed.join(', ')}.`);
+      }
+      let preset: NetworkPreset | undefined;
+      if (v.preset !== undefined) {
+        if (typeof v.preset !== 'string' || !isNetworkPreset(v.preset.trim().toLowerCase())) {
+          throw new Error(`${where} (network.preset) must be one of: ${NETWORK_PRESET_NAMES.join(', ')}.`);
+        }
+        preset = v.preset.trim().toLowerCase() as NetworkPreset;
+      }
+      const overrides: NetworkConditionsInput = {};
+      if (v.offline !== undefined) {
+        if (typeof v.offline !== 'boolean') throw new Error(`${where} (network.offline) needs true or false.`);
+        overrides.offline = v.offline;
+      }
+      if (v.latencyMs !== undefined) {
+        if (typeof v.latencyMs !== 'number' || !Number.isFinite(v.latencyMs) || v.latencyMs < 0) {
+          throw new Error(`${where} (network.latencyMs) needs a number of milliseconds (0 or more).`);
+        }
+        overrides.latencyMs = v.latencyMs;
+      }
+      for (const key of ['downloadKbps', 'uploadKbps'] as const) {
+        const n = v[key];
+        if (n === undefined) continue;
+        if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) {
+          throw new Error(`${where} (network.${key}) needs a positive number of kilobits per second.`);
+        }
+        overrides[key] = n;
+      }
+      return { kind, ...(preset ? { preset } : {}), ...resolveNetworkConditions(preset, overrides) };
+    }
     case 'a11y': {
       if (value === undefined || value === null || value === true) return { kind };
       if (typeof value === 'string') {
@@ -532,6 +587,21 @@ export function stepToYaml(step: Step): Record<string, unknown> {
     }
     case 'unmock':
       return { unmock: step.url ?? 'all' };
+    case 'network': {
+      if (step.preset) {
+        const overrides = networkOverrides(step, step.preset);
+        if (Object.keys(overrides).length === 0) return { network: step.preset };
+        return { network: { preset: step.preset, ...overrides } };
+      }
+      const opts: Record<string, unknown> = {};
+      if (step.offline !== undefined) opts.offline = step.offline;
+      if (step.latencyMs !== undefined) opts.latencyMs = step.latencyMs;
+      if (step.downloadKbps !== undefined) opts.downloadKbps = step.downloadKbps;
+      if (step.uploadKbps !== undefined) opts.uploadKbps = step.uploadKbps;
+      if (Object.keys(opts).length === 0) return { network: 'reset' };
+      if (Object.keys(opts).length === 1 && opts.offline === true) return { network: 'offline' };
+      return { network: opts };
+    }
     case 'a11y':
       return { a11y: step.rules && step.rules.length > 0 ? { rules: step.rules } : {} };
     case 'performance': {
@@ -585,7 +655,7 @@ export function stepToYaml(step: Step): Record<string, unknown> {
 export function stepsForPlatform(platform: Platform): string[] {
   if (platform === 'web' || platform === 'electron') {
     return STEP_NAMES.filter(
-      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'a11y', 'performance'].includes(s),
+      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'network', 'a11y', 'performance'].includes(s),
     );
   }
   return ['launch', 'wait', 'act', 'tap', 'input', 'assert', 'query'];
@@ -633,6 +703,8 @@ export function describeStep(step: Step): string {
       return `mock ${step.method ? `${step.method} ` : ''}${step.url}${step.abort ? ' → abort' : ` → status ${step.status ?? 200}`}${step.delayMs ? ` after ${step.delayMs}ms` : ''}`;
     case 'unmock':
       return step.url ? `remove network mock ${step.url}` : 'remove network mocks';
+    case 'network':
+      return describeNetwork(step, step.preset);
     case 'a11y':
       return `accessibility check${step.rules && step.rules.length > 0 ? ` (${step.rules.join(', ')})` : ''}`;
     case 'performance': {

@@ -81,6 +81,15 @@ export type Step =
       abort?: boolean;
     }
   | { kind: 'unmock'; url?: string }
+  | {
+      kind: 'network';
+      /** Preset name such as "4g" or "airplane", when the step used one. */
+      preset?: import('./network.js').NetworkPreset;
+      offline?: boolean;
+      latencyMs?: number;
+      downloadKbps?: number;
+      uploadKbps?: number;
+    }
   | { kind: 'a11y'; rules?: string[] }
   | {
       kind: 'performance';

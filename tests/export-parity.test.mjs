@@ -33,7 +33,7 @@ async function replay(spec, page, { fetch, matcher = expect, close = async () =>
     require: () => ({ test: register, expect: matcher, _electron: { launch } }),
   });
   assert.equal(cases.length, 1);
-  await cases[0]({ page });
+  await cases[0]({ page, browserName: spec.browser ?? 'chromium' });
 }
 
 test('saved request values use the original target and survive JSON serialization and matching', async () => {
@@ -149,4 +149,36 @@ test('native Electron routing uses the launched app context', async t => {
   await driver.unmock('/pay');
   assert.equal(context.route.mock.callCount(), 1);
   assert.equal(context.unroute.mock.callCount(), 1);
+});
+
+test('exported network steps reconnect, reuse one CDP session and reset limits in after', async () => {
+  const calls = [];
+  const session = { send: async (method, params) => calls.push([method, params && { ...params }]) };
+  const context = {
+    setOffline: async state => calls.push(['offline', state]),
+    newCDPSession: async () => { calls.push(['session']); return session; },
+  };
+  await replay({
+    before: [{ network: 'offline' }],
+    steps: [{ network: '4g' }, { network: { latencyMs: 20, uploadKbps: 250 } }],
+    after: [{ network: 'reset' }],
+  }, { context: () => context });
+  assert.deepEqual(calls, [
+    ['offline', true], ['offline', false], ['session'], ['Network.enable', undefined],
+    ['Network.emulateNetworkConditions', { offline: false, latency: 50, downloadThroughput: 1250000, uploadThroughput: 625000 }],
+    ['offline', false],
+    ['Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: -1, uploadThroughput: 31250 }],
+    ['Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }],
+    ['offline', false],
+  ]);
+});
+
+test('Playwright export keeps offline portable and rejects unsupported throttling', async () => {
+  for (const config of [electron, { browser: 'firefox' }, { browser: 'webkit' }]) {
+    const offline = [];
+    const page = { context: () => ({ setOffline: async value => offline.push(value) }) };
+    await replay({ ...config, steps: [{ network: 'airplane' }, { network: 'online' }] }, page);
+    assert.deepEqual(offline, [true, false]);
+    await assert.rejects(replay({ ...config, steps: [{ network: '3g' }] }, page), /chromium web tests/i);
+  }
 });
