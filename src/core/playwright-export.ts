@@ -318,6 +318,8 @@ export function exportSpecToPlaywright(spec: TestSpec): string {
   const useOpts: string[] = [];
   if (!isElectron && spec.browser) useOpts.push(`browserName: ${JSON.stringify(spec.browser)}`);
   const viewport = !isElectron ? spec.target.viewport ?? { width: 1280, height: 800 } : undefined;
+  if (!isElectron && spec.locale) useOpts.push(`locale: ${JSON.stringify(spec.locale)}`);
+  if (!isElectron && spec.timezone) useOpts.push(`timezoneId: ${JSON.stringify(spec.timezone)}`);
   if (viewport) useOpts.push(`viewport: ${JSON.stringify(viewport)}`);
   // browserName forces a worker, so Playwright only accepts it at file level.
   if (useOpts.length > 0) {

@@ -449,13 +449,13 @@ function matchesReproduction(
   cwd: string,
   record: RegressionRecord,
   spec: TestSpec,
-  settings: Pick<RunResult, 'browser' | 'viewport' | 'profile'>,
+  settings: Pick<RunResult, 'browser' | 'viewport' | 'profile' | 'locale' | 'timezone'>,
 ): boolean {
   const proof = record.reproduction;
   if (!proof) return false;
   const expected = proof.specHash ?? savedRun(cwd, proof.runId)?.specHash;
   const file = path.resolve(cwd, proof.specFile ?? record.testFile);
-  return !!expected && expected === specFingerprint({ ...spec, file }, settings.browser, settings.viewport, settings.profile);
+  return !!expected && expected === specFingerprint({ ...spec, file }, settings.browser, settings.viewport, settings.profile, settings.locale, settings.timezone);
 }
 
 export async function createRegressionFromContext(
@@ -658,6 +658,10 @@ interface FailureRecord {
   profile?: string;
   browser?: string;
   viewport?: unknown;
+  locale?: string;
+  timezone?: string;
+  localeOverride?: boolean;
+  timezoneOverride?: boolean;
   caseLabel?: string;
 }
 
@@ -734,7 +738,7 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
     const previousHash = previous?.specHash;
     // Case names are display labels and may repeat. Resolve duplicates by the original run.
     const baseSelected = candidates.length === 1 ? candidates[0] : candidates.find((row) =>
-      specFingerprint(applyProfile(row, active.profile), previous?.browser, previous?.viewport, active.name) === previousHash,
+      specFingerprint(applyProfile(row, active.profile), previous?.browser, previous?.viewport, active.name, previous?.locale, previous?.timezone) === previousHash,
     );
     if (!baseSelected) {
       return { mode: 'last-failure', passed: false, summary: `NOT VERIFIED — cannot identify the original data row in ${relFile}.` };
@@ -752,12 +756,16 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
       rawViewport.height > 0
         ? rawViewport
         : undefined;
+    const lfLocale = lf.localeOverride && typeof lf.locale === 'string' && lf.locale.trim() ? lf.locale : undefined;
+    const lfTimezone = lf.timezoneOverride && typeof lf.timezone === 'string' && lf.timezone.trim() ? lf.timezone : undefined;
     const run = await runSpec(spec, {
       cwd,
       headed: opts.headed,
       trace: opts.trace,
       browser: opts.browser ?? lfBrowser,
       viewport: opts.viewport ?? lfViewport,
+      ...(lfLocale ? { locale: lfLocale } : {}),
+      ...(lfTimezone ? { timezone: lfTimezone } : {}),
       diagnose: opts.diagnose,
       profile: active.name,
       dryRun: opts.dryRun,
@@ -792,7 +800,7 @@ export async function verifyLastFailure(cwd: string, opts: WorkflowRunOptions = 
     const proof = linked || repro ? confirmedFailure(cwd, linked, repro, previous) : undefined;
     const reproductionUnconfirmed = !!(linked || repro) && !proof;
     const proofHash = proof?.specFile
-      ? specFingerprint({ ...spec, file: path.resolve(cwd, proof.specFile) }, run.browser, run.viewport, run.profile)
+      ? specFingerprint({ ...spec, file: path.resolve(cwd, proof.specFile) }, run.browser, run.viewport, run.profile, run.locale, run.timezone)
       : run.specHash;
     // A separate reproduce command may have run on a different deployment.
     // Compare the destination before promotion can update or recreate its file.

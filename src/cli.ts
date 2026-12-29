@@ -31,7 +31,7 @@ import { recordFlow } from './core/record.js';
 import { createRegression, reproduceBug, verifyBetween, verifyLastFailure } from './core/regression.js';
 import { renderJunit } from './core/report.js';
 import { runSpec } from './core/runner.js';
-import { PLATFORMS, defaultTestsDir, expandSpecCases, findTestFiles, loadSpec } from './core/spec.js';
+import { PLATFORMS, defaultTestsDir, expandSpecCases, findTestFiles, loadSpec, normalizeLocale, normalizeTimezone } from './core/spec.js';
 import type { BrowserName, Platform, RunResult, StepResult, ViewportConfig } from './core/types.js';
 import { parseBrowserList, parseViewport, parseViewportList } from './core/viewports.js';
 import { diffSnapshots, listWatchFiles } from './core/watch.js';
@@ -249,6 +249,8 @@ interface RunFlags {
   trace: boolean;
   diagnose: boolean;
   profile?: string;
+  locale?: string;
+  timezone?: string;
 }
 
 function parseShard(value: string | undefined): RunFlags['shard'] {
@@ -333,6 +335,14 @@ async function run(args: string[]): Promise<void> {
     trace: takeFlag(args, '--trace'),
     diagnose: takeFlag(args, '--diagnose'),
     profile: takeOption(args, '--profile'),
+    locale: (() => {
+      const raw = takeOption(args, '--locale');
+      return raw === undefined ? undefined : normalizeLocale(raw, '--locale');
+    })(),
+    timezone: (() => {
+      const raw = takeOption(args, '--timezone');
+      return raw === undefined ? undefined : normalizeTimezone(raw, '--timezone');
+    })(),
   };
   if (flags.ai && !flags.changed) {
     throw new Error('--ai works with --changed: ruvi run --changed --ai (it lets the AI model pick tests for the git diff).');
@@ -535,6 +545,8 @@ async function run(args: string[]): Promise<void> {
             diagnose: flags.diagnose,
             ...(variant.browser ? { browser: variant.browser } : {}),
             ...(variant.viewport ? { viewport: variant.viewport } : {}),
+            ...(flags.locale ? { locale: flags.locale } : {}),
+            ...(flags.timezone ? { timezone: flags.timezone } : {}),
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
             requireBaselines: flags.requireBaselines,
@@ -1634,6 +1646,8 @@ Run options:
   --viewport name  Run web tests at one viewport: desktop, tablet, phone, or WIDTHxHEIGHT
   --viewports list Run web tests at several viewports: desktop,tablet,phone
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
+  --locale tag     Browser language for web tests, for example --locale de-DE
+  --timezone name  Browser time zone for web tests, for example --timezone Europe/Berlin
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
   --cache          Replay saved queries when the test and settings match (no model call)
