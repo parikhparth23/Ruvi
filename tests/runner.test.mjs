@@ -68,18 +68,41 @@ test('--heal still repairs click selectors', async () => {
   assert.equal(out.healed.to, '#new');
 });
 
-test('RUVI cache state never turns an AI step into a pass without the driver', async () => {
-  let acted = 0;
+test('only non-secret queries replay at the same step, scope and prompt', async () => {
+  const cache = { ...emptyCache(), scope: 'scope-a' };
+  let calls = 0;
+  const driver = fakeDriver({ async aiQuery() { return ++calls; } });
+  const query = { kind: 'query', prompt: 'Read quantity', name: 'qty' };
+  const read = (stepIndex, step = query, dryRun = false) =>
+    executeStep(driver, step, cache, 'web', { visual: { stepIndex }, dryRun });
+  assert.equal((await read(1)).value, 1);
+  assert.equal((await read(1)).cached, true);
+  assert.equal((await read(2)).value, 2);
+  assert.equal((await read(1, { ...query, prompt: 'Price' })).value, 3);
+  assert.equal((await read(1, query, true)).value, 4);
+  assert.equal((await read(1)).value, 1);
+  cache.scope = 'scope-b';
+  assert.equal((await read(1)).value, 5);
+  const before = JSON.stringify(cache);
+  assert.equal((await read(1, { ...query, secret: true })).value, 6);
+  assert.equal(JSON.stringify(cache), before);
+});
+
+test('replay cannot bypass actions or turn a failing assertion into a pass', async () => {
+  const cache = { ...emptyCache(), scope: 'scope-a' };
+  let count = 0;
   const driver = fakeDriver({
-    async aiAct() {
-      acted++;
-    },
+    async aiAct() { count++; },
+    async aiInput() { count++; },
+    async aiAssert() { if (count > 2) throw new Error('changed'); },
   });
-  const cache = emptyCache();
-  // Old-style RUVI entries must be ignored: Midscene owns replay of resolved actions.
-  cache.data['old-key'] = { value: undefined, savedAt: new Date().toISOString() };
-  await executeStep(driver, parseStep({ act: 'Add the cheapest headphones to the cart' }, 0), cache, 'web', {});
-  assert.equal(acted, 1);
+  const run = async () => {
+    await executeStep(driver, { kind: 'act', prompt: 'Add' }, cache, 'web');
+    await executeStep(driver, { kind: 'input', prompt: 'Qty', value: '1' }, cache, 'web');
+    await executeStep(driver, { kind: 'assert', prompt: 'Available' }, cache, 'web');
+  };
+  await run();
+  await assert.rejects(run(), /changed/);
   assert.equal(cache.dirty, false);
 });
 
