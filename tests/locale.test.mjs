@@ -56,3 +56,13 @@ test('run result records locale and timezone, and a change gives a new spec hash
   assert.equal(override.timezone, 'Europe/Berlin');
   assert.notEqual(override.specHash, runDe.specHash);
 });
+
+test('Playwright exports retain browser settings and reject fixed offsets', async () => {
+  const { exportSpecToPlaywright } = await import('../dist/core/playwright-export.js');
+  const file = path.join(tmpDir(), 'loc.yaml');
+  const spec = parseSpec(specText('locale: de-DE\ntimezone: Europe/Berlin\n'), file);
+  const exported = exportSpecToPlaywright(spec);
+  assert.ok(exported.includes('locale: "de-DE"'));
+  assert.ok(exported.includes('timezoneId: "Europe/Berlin"'));
+  assert.throws(() => parseSpec(specText('timezone: "+05:30"\n'), file), /valid time zone/);
+});

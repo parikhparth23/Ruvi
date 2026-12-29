@@ -29,6 +29,8 @@ export function normalizeTimezone(raw: unknown, where: string): string {
     throw new Error(`${where} needs a time zone such as "Europe/Berlin".`);
   }
   try {
+    // Intl also accepts fixed offsets on newer Node versions. Browsers expect IANA names.
+    if (/^[+-]/.test(raw.trim())) throw new Error('fixed offset');
     return new Intl.DateTimeFormat('en-US', { timeZone: raw.trim() }).resolvedOptions().timeZone;
   } catch {
     throw new Error(`${where} is not a valid time zone: "${String(raw)}". Use an IANA name like "Europe/Berlin" or "America/New_York".`);

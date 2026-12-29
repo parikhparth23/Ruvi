@@ -484,8 +484,9 @@ export function specFingerprint(
     browser: browser ?? null,
     viewport: viewport ?? null,
     profile: profile ?? null,
-    locale: locale ?? null,
-    timezone: timezone ?? null,
+    // Preserve hashes of tests recorded before locale support.
+    ...(locale ? { locale } : {}),
+    ...(timezone ? { timezone } : {}),
     timeoutMs: spec.timeoutMs ?? 15000,
     tags: spec.tags ?? [],
     vars: spec.vars ?? {},
@@ -497,7 +498,7 @@ export function specFingerprint(
   return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
-function recordLastFailure(cwd: string, result: RunResult): void {
+function recordLastFailure(cwd: string, result: RunResult, opts: RunOptions): void {
   const failedStep = result.steps.find((s) => s.status === 'failed');
   const record = {
     runId: result.id,
@@ -515,6 +516,8 @@ function recordLastFailure(cwd: string, result: RunResult): void {
     ...(result.caseLabel ? { caseLabel: result.caseLabel } : {}),
     ...(result.locale ? { locale: result.locale } : {}),
     ...(result.timezone ? { timezone: result.timezone } : {}),
+    ...(opts.locale && result.locale ? { localeOverride: true } : {}),
+    ...(opts.timezone && result.timezone ? { timezoneOverride: true } : {}),
   };
   const file = lastFailureFile(cwd);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -771,7 +774,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   }
   if (failed && !dryRun && opts.recordFailure !== false) {
     try {
-      recordLastFailure(cwd, result);
+      recordLastFailure(cwd, result, opts);
     } catch {
       // last-failure tracking is best-effort
     }
