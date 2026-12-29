@@ -192,7 +192,7 @@ export function selectAffectedTests(
     let spec;
     let text = '';
     try {
-      spec = loadSpec(file, dependencies);
+      spec = loadSpec(file, dependencies, cwd);
       text = fs.readFileSync(file, 'utf8');
     } catch (err) {
       skipped.push({ file: rel, error: errorMessage(err) });

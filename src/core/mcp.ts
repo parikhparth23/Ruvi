@@ -39,6 +39,7 @@ const TOOLS = [
         headed: { type: 'boolean', description: 'Show the browser window (web and Electron).' },
         video: { type: 'boolean', description: 'Record a WebM video (web and Electron).' },
         heal: { type: 'boolean', description: 'Let the AI model repair failed selectors (web and Electron).' },
+        cache: { type: 'boolean', description: 'Replay saved queries when the test and settings match. Off by default.' },
       },
       required: ['file'],
     },
@@ -217,7 +218,7 @@ async function callTool(name: string, args: Record<string, any>, cwd: string): P
       for (const file of files) {
         const rel = path.relative(cwd, file);
         try {
-          const spec = loadSpec(file);
+          const spec = loadSpec(file, undefined, cwd);
           lines.push(`- ${spec.name} (${spec.platform}) — ${rel}`);
         } catch (err) {
           lines.push(`- INVALID ${rel}: ${errorText(err)}`);
@@ -238,6 +239,7 @@ async function callTool(name: string, args: Record<string, any>, cwd: string): P
         headed: !!args.headed,
         video: !!args.video,
         heal: !!args.heal,
+        ...(typeof args.cache === 'boolean' ? { cache: args.cache } : {}),
       });
       if (runs.length === 1) return runSummary(runs[0], cwd);
       const failed = runs.filter((r) => r.status !== 'passed');

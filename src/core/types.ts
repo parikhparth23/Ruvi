@@ -102,7 +102,16 @@ export type Step =
       /** Expected page text direction. Default: rtl for RTL locales, else ltr. */
       direction?: 'ltr' | 'rtl';
     }
-  | { kind: 'a11y'; rules?: string[] }
+  | {
+      kind: 'network';
+      /** Preset name such as "4g" or "airplane", when the step used one. */
+      preset?: import('./network.js').NetworkPreset;
+      offline?: boolean;
+      latencyMs?: number;
+      downloadKbps?: number;
+      uploadKbps?: number;
+    }
+  | { kind: 'a11y'; rules?: string[]; ignore?: string[]; wcag?: 'a' | 'aa'; exclude?: string[] }
   | {
       kind: 'performance';
       maxLoadMs?: number;

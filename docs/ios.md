@@ -23,6 +23,29 @@ iPhone was not tested.
 [ ok ] AI engine @midscene/ios
 ```
 
+## Accessibility checks on iOS
+
+An `a11y` step reads the accessibility tree from WebDriverAgent
+(`GET /source?format=json`) and checks for controls or images without a
+label, touch targets under 44x44 pt, duplicate control labels, overlapping
+clickable areas, and a control that repeats its text as its label.
+
+```yaml
+platform: ios
+target:
+  bundleId: com.example.shop
+  wdaHost: 127.0.0.1
+  wdaPort: 8100
+steps:
+  - a11y: {}
+  - a11y: { rules: [control-label, touch-target] }
+```
+
+The check needs an open screen and WebDriverAgent (port 8100 by default).
+It does not check text contrast. WebDriverAgent often returns the same
+label and value for static text. The `redundant-description` check ignores
+those text nodes.
+
 ## 1. Boot a simulator
 
 List the available simulators and pick one:

@@ -62,6 +62,30 @@ emulator-5554	device
 node dist/cli.js doctor
 ```
 
+## Accessibility checks on Android
+
+An `a11y` step reads the screen tree with `adb shell uiautomator dump` and
+checks for controls or images without a label, small touch targets (under
+48x48 dp), duplicate view ids, duplicate control labels, overlapping
+clickable areas, a control that repeats its text as its label, and editable
+fields that use a content description as their label.
+
+```yaml
+platform: android
+target:
+  appId: com.example.shop
+steps:
+  - launch: com.example.shop
+  - a11y: {}
+  - a11y: { rules: [control-label, touch-target] }
+```
+
+The check needs `adb` and an open screen. It does not check text contrast.
+Ruvi reads the effective density with `adb shell wm density`, including a
+display override. At 320 dpi, an 80 px button is 40 dp wide and fails
+`touch-target`. A 96 px square meets the 48 dp minimum. Each audit uses a
+new screen dump and reports an error if the dump fails.
+
 ## 3. Run the Android demo
 
 `examples/tests/android-demo.yaml`:

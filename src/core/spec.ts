@@ -1,7 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
-import { normalizeA11yRules } from './a11y.js';
+import { normalizeA11yOptions } from './a11y.js';
+import {
+  describeNetwork,
+  isNetworkPreset,
+  NETWORK_PRESET_NAMES,
+  networkOverrides,
+  resolveNetworkConditions,
+  type NetworkConditionsInput,
+  type NetworkPreset,
+} from './network.js';
+import { loadDataVars } from './data.js';
 import type { BrowserName, Engine, PerformanceThresholds, Platform, Step, TargetConfig, TestSpec, VisualClip } from './types.js';
 import { substituteDeep, substituteString } from './vars.js';
 
@@ -55,6 +65,7 @@ export const STEP_NAMES = [
   'request',
   'mock',
   'unmock',
+  'network',
   'i18n',
   'a11y',
   'performance',
@@ -423,24 +434,53 @@ export function parseStep(raw: unknown, index: number): Step {
       }
       return step;
     }
-    case 'a11y': {
-      if (value === undefined || value === null || value === true) return { kind };
+    case 'network': {
+      if (value === 'online' || value === 'reset' || value === true || value === null || value === undefined) return { kind };
       if (typeof value === 'string') {
-        return { kind, rules: normalizeA11yRules([needString(value, `${where} (a11y)`)]) };
+        const name = value.trim().toLowerCase();
+        if (name === 'online' || name === 'reset') return { kind };
+        if (isNetworkPreset(name)) {
+          return { kind, preset: name, ...resolveNetworkConditions(name) };
+        }
+        throw new Error(
+          `${where} (network) needs a preset (${NETWORK_PRESET_NAMES.join(', ')}), "online"/"reset", or an object such as { preset: "4g", latencyMs: 100 }.`,
+        );
       }
-      if (Array.isArray(value)) {
-        const rules = value.map((r, i) => needString(r, `${where} (a11y[${i}])`));
-        return { kind, rules: normalizeA11yRules(rules) };
-      }
-      const v = needObject(value, `${where} (a11y)`);
+      const v = needObject(value, `${where} (network)`);
+      const allowed = ['preset', 'offline', 'latencyMs', 'downloadKbps', 'uploadKbps'];
       for (const key of Object.keys(v)) {
-        if (key !== 'rules') throw new Error(`${where} (a11y): unknown field "${key}". Use "rules" or no value.`);
+        if (!allowed.includes(key)) throw new Error(`${where} (network): unknown field "${key}". Use ${allowed.join(', ')}.`);
       }
-      if (v.rules === undefined) return { kind };
-      const list = Array.isArray(v.rules) ? v.rules : [v.rules];
-      const rules = list.map((r, i) => needString(r, `${where} (a11y.rules[${i}])`));
-      return { kind, rules: normalizeA11yRules(rules) };
+      let preset: NetworkPreset | undefined;
+      if (v.preset !== undefined) {
+        if (typeof v.preset !== 'string' || !isNetworkPreset(v.preset.trim().toLowerCase())) {
+          throw new Error(`${where} (network.preset) must be one of: ${NETWORK_PRESET_NAMES.join(', ')}.`);
+        }
+        preset = v.preset.trim().toLowerCase() as NetworkPreset;
+      }
+      const overrides: NetworkConditionsInput = {};
+      if (v.offline !== undefined) {
+        if (typeof v.offline !== 'boolean') throw new Error(`${where} (network.offline) needs true or false.`);
+        overrides.offline = v.offline;
+      }
+      if (v.latencyMs !== undefined) {
+        if (typeof v.latencyMs !== 'number' || !Number.isFinite(v.latencyMs) || v.latencyMs < 0) {
+          throw new Error(`${where} (network.latencyMs) needs a number of milliseconds (0 or more).`);
+        }
+        overrides.latencyMs = v.latencyMs;
+      }
+      for (const key of ['downloadKbps', 'uploadKbps'] as const) {
+        const n = v[key];
+        if (n === undefined) continue;
+        if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) {
+          throw new Error(`${where} (network.${key}) needs a positive number of kilobits per second.`);
+        }
+        overrides[key] = n;
+      }
+      return { kind, ...(preset ? { preset } : {}), ...resolveNetworkConditions(preset, overrides) };
     }
+    case 'a11y':
+      return { kind, ...normalizeA11yOptions(value, where) };
     case 'performance': {
       if (value === undefined || value === null || value === true) return { kind };
       const v = needObject(value, `${where} (performance)`);
@@ -642,8 +682,29 @@ export function stepToYaml(step: Step): Record<string, unknown> {
       if (Object.keys(opts).length === 1 && opts.locale !== undefined) return { i18n: opts.locale };
       return { i18n: opts };
     }
-    case 'a11y':
-      return { a11y: step.rules && step.rules.length > 0 ? { rules: step.rules } : {} };
+    case 'network': {
+      if (step.preset) {
+        const overrides = networkOverrides(step, step.preset);
+        if (Object.keys(overrides).length === 0) return { network: step.preset };
+        return { network: { preset: step.preset, ...overrides } };
+      }
+      const opts: Record<string, unknown> = {};
+      if (step.offline !== undefined) opts.offline = step.offline;
+      if (step.latencyMs !== undefined) opts.latencyMs = step.latencyMs;
+      if (step.downloadKbps !== undefined) opts.downloadKbps = step.downloadKbps;
+      if (step.uploadKbps !== undefined) opts.uploadKbps = step.uploadKbps;
+      if (Object.keys(opts).length === 0) return { network: 'reset' };
+      if (Object.keys(opts).length === 1 && opts.offline === true) return { network: 'offline' };
+      return { network: opts };
+    }
+    case 'a11y': {
+      const opts: Record<string, unknown> = {};
+      if (step.rules && step.rules.length > 0) opts.rules = step.rules;
+      if (step.ignore && step.ignore.length > 0) opts.ignore = step.ignore;
+      if (step.wcag !== undefined) opts.wcag = step.wcag;
+      if (step.exclude && step.exclude.length > 0) opts.exclude = step.exclude;
+      return { a11y: opts };
+    }
     case 'performance': {
       const opts: Record<string, unknown> = {};
       for (const key of ['maxLoadMs', 'maxDomContentLoadedMs', 'maxDurationMs', 'maxRequests', 'maxTransferBytes'] as const) {
@@ -695,7 +756,7 @@ export function stepToYaml(step: Step): Record<string, unknown> {
 export function stepsForPlatform(platform: Platform): string[] {
   if (platform === 'web' || platform === 'electron') {
     return STEP_NAMES.filter(
-      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'i18n', 'a11y', 'performance'].includes(s),
+      (s) => !['launch', 'visual', 'use', 'email', 'sms', 'request', 'mock', 'unmock', 'network', 'i18n', 'a11y', 'performance'].includes(s),
     );
   }
   return ['launch', 'wait', 'act', 'tap', 'input', 'assert', 'query'];
@@ -755,8 +816,16 @@ export function describeStep(step: Step): string {
       ].filter(Boolean);
       return `internationalization check${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`;
     }
-    case 'a11y':
-      return `accessibility check${step.rules && step.rules.length > 0 ? ` (${step.rules.join(', ')})` : ''}`;
+    case 'network':
+      return describeNetwork(step, step.preset);
+    case 'a11y': {
+      const parts: string[] = [];
+      if (step.rules && step.rules.length > 0) parts.push(`only ${step.rules.join(', ')}`);
+      if (step.ignore && step.ignore.length > 0) parts.push(`skip ${step.ignore.join(', ')}`);
+      if (step.wcag) parts.push(`WCAG ${step.wcag.toUpperCase()}`);
+      if (step.exclude && step.exclude.length > 0) parts.push(`exclude ${step.exclude.join(', ')}`);
+      return `accessibility check${parts.length > 0 ? ` (${parts.join('; ')})` : ''}`;
+    }
     case 'performance': {
       const limits = [
         step.maxLoadMs !== undefined ? `load ≤ ${step.maxLoadMs}ms` : '',
@@ -1101,13 +1170,15 @@ export function expandSpecCases(spec: TestSpec): TestSpec[] {
     clone.target = substituteDeep(spec.target, vars) as TargetConfig;
     if (spec.before) clone.before = substituteDeep(spec.before, vars) as Step[];
     if (spec.after) clone.after = substituteDeep(spec.after, vars) as Step[];
-    if (spec.secrets) clone.secrets = [...spec.secrets];
+    // A module argument marked secret may still be a template until this case
+    // overrides the generated defaults. Mask the same value that reaches the step.
+    if (spec.secrets) clone.secrets = spec.secrets.map(value => substituteString(value, vars));
     return clone;
   });
 }
 
-function findModuleFile(name: string, specDir: string): string | undefined {
-  for (const dir of [path.join(specDir, 'modules'), path.join(process.cwd(), 'modules')]) {
+function findModuleFile(name: string, specDir: string, cwd: string): string | undefined {
+  for (const dir of [path.join(specDir, 'modules'), path.join(cwd, 'modules')]) {
     for (const ext of ['.yaml', '.yml']) {
       const file = path.join(dir, `${name}${ext}`);
       if (fs.existsSync(file) && fs.statSync(file).isFile()) return file;
@@ -1122,8 +1193,8 @@ interface ModuleDef {
   steps: unknown[];
 }
 
-function loadModule(name: string, specDir: string, dependencies?: Set<string>): ModuleDef {
-  const file = findModuleFile(name, specDir);
+function loadModule(name: string, specDir: string, cwd: string, dependencies?: Set<string>): ModuleDef {
+  const file = findModuleFile(name, specDir, cwd);
   if (!file) {
     throw new Error(
       `Module "${name}" was not found. Put the steps in "modules/${name}.yaml" (next to the tests folder, in its "modules" folder, or in ./modules).`,
@@ -1153,6 +1224,7 @@ function expandSteps(
   depth: number,
   stack: string[],
   file: string,
+  cwd: string,
   dependencies?: Set<string>,
 ): unknown[] {
   const out: unknown[] = [];
@@ -1180,7 +1252,7 @@ function expandSteps(
       if (stack.includes(name)) {
         throw new Error(`${file}: module "${name}" uses itself (${[...stack, name].join(' → ')}).`);
       }
-      const mod = loadModule(name, specDir, dependencies);
+      const mod = loadModule(name, specDir, cwd, dependencies);
       const vars: Record<string, string> = { ...outerVars, ...mod.vars, ...callVars };
       const secretNames = new Set([...outerSecrets, ...mod.secretVars, ...callSecrets]);
       for (const key of Object.keys(vars)) vars[key] = substituteString(vars[key], vars);
@@ -1188,7 +1260,7 @@ function expandSteps(
         if (vars[key] !== undefined) secretsOut.add(vars[key]);
       }
       const filled = mod.steps.map((s) => substituteDeep(s, vars));
-      out.push(...expandSteps(filled, specDir, vars, secretNames, secretsOut, depth + 1, [...stack, name], file, dependencies));
+      out.push(...expandSteps(filled, specDir, vars, secretNames, secretsOut, depth + 1, [...stack, name], file, cwd, dependencies));
     } else {
       out.push(substituteDeep(raw, outerVars));
     }
@@ -1197,7 +1269,7 @@ function expandSteps(
 }
 
 /** Optionally collect the absolute paths of all modules read during expansion. */
-export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
+export function loadSpec(file: string, dependencies?: Set<string>, cwd = process.cwd()): TestSpec {
   if (!fs.existsSync(file)) throw new Error(`Test file not found: ${file}`);
   const text = fs.readFileSync(file, 'utf8');
   const spec = parseSpec(text, file);
@@ -1212,10 +1284,33 @@ export function loadSpec(file: string, dependencies?: Set<string>): TestSpec {
     const secrets = new Set<string>(spec.secrets ?? []);
     // With cases, leave case variables as templates; expandSpecCases() fills them per case.
     const outerVars = spec.cases ? {} : spec.vars ?? {};
-    const expanded = expandSteps(rawSteps, spec.dir, outerVars, new Set(), secrets, 0, [], path.resolve(file), dependencies);
+    const expanded = expandSteps(rawSteps, spec.dir, outerVars, new Set(), secrets, 0, [], path.resolve(file), cwd, dependencies);
     if (expanded.length === 0) throw new Error(`${file}: the steps list is empty after expanding modules.`);
     spec.steps = expanded.map((step, i) => parseStep(step, i));
     if (secrets.size > 0) spec.secrets = [...secrets].filter((v) => v.length > 0);
+  }
+  // Resolve module templates first. Only referenced defaults belong to the spec:
+  // regenerating unrelated fake data must not invalidate saved verification hashes.
+  const templates = JSON.stringify([spec.target, spec.before, spec.steps, spec.after, spec.vars, spec.cases]);
+  if (templates.includes('{{')) {
+    const defaults = loadDataVars(cwd);
+    const used: Record<string, string> = {};
+    for (const [, key] of templates.matchAll(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g)) {
+      if (Object.hasOwn(defaults, key) && !Object.hasOwn(spec.vars ?? {}, key)) used[key] = defaults[key];
+    }
+    if (Object.keys(used).length) {
+      const vars = { ...used, ...spec.vars };
+      spec.vars = vars;
+      if (spec.cases) {
+        spec.cases = substituteDeep(spec.cases, vars) as TestSpec['cases'];
+      } else {
+        spec.steps = substituteDeep(spec.steps, vars) as Step[];
+        if (spec.secrets) spec.secrets = spec.secrets.map(value => substituteString(value, vars));
+        spec.target = substituteDeep(spec.target, vars) as TargetConfig;
+        if (spec.before) spec.before = substituteDeep(spec.before, vars) as Step[];
+        if (spec.after) spec.after = substituteDeep(spec.after, vars) as Step[];
+      }
+    }
   }
   return spec;
 }

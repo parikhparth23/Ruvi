@@ -47,6 +47,9 @@ Look for **FIX VERIFIED**. The regression test is in
 - **[Record a browser session](docs/web.md#make-tests-for-you).** Walk through
   checkout once, then add an `expectText` step to the saved YAML to check the
   order total.
+- **[Replay saved AI queries](docs/features.md#replay-cache-no-model-calls).**
+  Add `cache: true` or run with `--cache`. A query replays only when the test
+  and settings are the same, and `ruvi cache clear` removes saved steps.
 - **[Explore edge cases with AI](docs/explore.md).** Give `ruvi explore` a goal
   like “Apply the same coupon twice and check that the discount only applies once.”
 - **[Compare layouts](docs/features.md#responsive-viewports).** Run the same test
@@ -154,7 +157,9 @@ ruvi affected [--base ref] [--ai] [--json]   # tests touched by the git diff
 ruvi export [explore-id | latest] [--github] [--linear]   # bug files or issues
 ruvi inbox [--smtp-port 1025] [--http-port 8025]   # local test inbox
 ruvi knowledge [add "note" | list | clear]         # notes the AI agents read
-ruvi memory [add "note" | list | clear]            # what RUVI learned from past runs
+ruvi memory [add "note" | list | forget <id|text> | clear]   # what RUVI learned from past runs
+ruvi cache [clear]                # remove saved query replay entries (.ruvi/cache)
+ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   # write fake test data (.ruvi/data.json)
 ruvi quarantine [list | add <test> | remove <test> | scan]
 ruvi stats [--json]               # pass rates and flaky tests from history
 ruvi maestro <test.yaml>          # print the Maestro flow for a test
@@ -164,10 +169,9 @@ ruvi mcp                          # MCP server on stdio
 ```
 
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
-`--diagnose`, `--heal`, `--tags smoke`, `--browser chromium,firefox,webkit`,
-`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--locales de-DE,ar-SA,he-IL,en-XA`,
-`--timezone Europe/Berlin`,
-`--update-baselines`, `--require-baselines`,
+`--diagnose`, `--heal`, `--cache` / `--no-cache`, `--tags smoke`, `--browser chromium,firefox,webkit`,
+`--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--locales de-DE,ar-SA,he-IL,en-XA`, `--timezone Europe/Berlin`,
+`--update-baselines`, `--require-baselines`, `--visual-note` (shares mismatched screenshots with your model),
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
 `--slack url`, `--pr-comment`, `--pr N`.
@@ -210,7 +214,11 @@ steps:
   - request: { method: GET, url: /api/cart, expectStatus: 200, expectJson: { items: 1 }, save: cart }
   - mock: { url: /api/pay, status: 500, json: { ok: false } }
   - unmock: all
-  - a11y: {}
+  - network: 4g                   # presets: 5g | 4g | fast-wifi | 3g | slow-wifi | slow-3g | 2g | offline | airplane
+  - network: { preset: 4g, latencyMs: 150 }   # preset with a change
+  - network: { latencyMs: 400, downloadKbps: 500, uploadKbps: 250 }   # custom limits
+  - network: reset                # back online with no limits
+  - a11y: {}                     # options: rules, ignore, wcag: A|AA, exclude
   - i18n: { date: "2026-12-31", currency: { amount: 1234.5, code: EUR } }   # needs locale: de-DE
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in
@@ -238,6 +246,31 @@ it in reports, history, and run memory. More steps and platform targets:
 [docs/web.md](docs/web.md), [docs/android.md](docs/android.md),
 [docs/ios.md](docs/ios.md), [docs/desktop.md](docs/desktop.md), and
 [docs/features.md](docs/features.md).
+
+### Fake test data
+
+Run `ruvi data` to write fake users, products, and orders to `.ruvi/data.json`.
+Every test can then use the values as template variables:
+
+```yaml
+steps:
+  - fill: { selector: "#email", value: "{{user1.email}}" }
+  - fill: { selector: "#password", value: "{{user1.password}}", secret: true }
+  - fill: { selector: "#coupon", value: "{{order1.id}}" }
+  - expectText: "{{product1.name}}"
+```
+
+```bash
+ruvi data --users 3 --products 5 --orders 2 --seed 7 --currency EUR
+```
+
+- `ruvi data` needs no model and no internet. Values are deterministic for a
+  seed, so a run is repeatable.
+- Values in the test file's own `vars` win over data values.
+- Tests read only `.ruvi/data.json`. Use `--out file` to export a separate copy
+  or `--json` to print the full data.
+- The values are fake (`@example.test` emails). Do not use them on a live
+  system.
 
 ### Plain-English tests
 

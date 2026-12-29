@@ -17,9 +17,56 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 - A step can specify its own locale or inherit it from the test or `--locale`. For Electron this sets the expected format and language. It leaves the app and OS settings unchanged.
 - Number checks accept trailing fractional zeros such as `1,234.50` for `1234.5` in English (US). Number and currency checks reject partial matches inside larger amounts.
 
+## Unreleased — accessibility upgrade warning
+
+**Existing web and Electron tests using `a11y: {}` may start failing.** The default audit now runs 21 rules, up from 9, and also checks open shadow trees and visible same-origin frames. Review new findings before upgrading CI. To keep the previous rule list while you investigate, use the [explicit nine-rule example](docs/features.md#accessibility-testing).
+
+## Unreleased — more native accessibility checks
+
+- New Android and iOS `a11y` rules include `duplicate-label`, `duplicate-bounds`, `redundant-description` and Android `editable-content-desc`. Native steps accept `rules`, `ignore` and `wcag`. The `exclude` option applies only to web and Electron. Screen trees lack the colors and font sizes needed to check contrast, clipped text and Dynamic Type.
+
+## Unreleased — more web accessibility checks
+
+- New web rules include `empty-heading`, `aria-valid`, `aria-structure`, `list-structure`, `meta-viewport`, `target-size` (small controls without enough spacing), `video-captions` and `same-link-text`.
+- Use `ignore`, `wcag` and `exclude` to narrow the audit. The 1000-issue limit applies after filtering. Page title, language and main landmark checks apply to the top-level page. The audit checks visible frame names and skips the contents of hidden, excluded and cross-origin frames.
+
+## Unreleased — accessibility checks on Android and iOS
+
+- The `a11y` step now reads Android and iOS screen trees. Checks include `control-label`, `image-alt`, `touch-target` (48 dp on Android, 44 pt on iOS) and Android `duplicate-id`. Native desktop remains unsupported. Tests covered recorded trees and verified labels and touch targets on an Android API 37 emulator and an iOS 27.3 simulator.
+
+## Unreleased — deeper accessibility checks
+
+- Added four built-in `a11y` rules: `heading-order` (skipped heading levels), `color-contrast` (text below WCAG AA contrast, using the nearest opaque background), `aria-hidden-focus` (focusable content inside `aria-hidden="true"`), and `main-landmark` (no `<main>` or `role="main"`). Use `a11y: { rules: [...] }` to run only some rules.
+
+## Unreleased — fake test data
+
+- New `ruvi data` command writes fake users, products, and orders to `.ruvi/data.json` (`--users`, `--products`, `--orders`, `--seed`, `--currency`, `--out`, `--json`). Tests load the flat `vars` automatically, so steps can use `{{user1.email}}`, `{{product1.price}}`, `{{order1.id}}`, and more. Values are deterministic for a seed and test `vars` win.
+
+## Unreleased — visual change notes
+
+- With `--visual-note`, when a `visual` step mismatches and an AI model is configured, RUVI sends the baseline and current screenshots to the model and appends a short plain-English `What changed:` note to the failure. The note is best-effort and never changes the result. Visual notes are off by default.
+
 ## Unreleased — locale and time zone settings
 
 - Web tests accept `locale` and `timezone` (for example `de-DE` and `Europe/Berlin`), and `ruvi run` accepts `--locale` and `--timezone` to override them. Values are validated, passed to the browser context, recorded in the run result and last-failure record, and included in the run fingerprint, so verify and the replay cache treat a changed locale or time zone as a new setting.
+
+## Unreleased — network presets
+
+- `network` step presets: `5g`, `4g`, `fast-wifi`, `3g`, `slow-wifi`, `slow-3g`, `2g`, `offline`, and `airplane` (no connection). The object form accepts `preset` with changes, for example `network: { preset: 4g, latencyMs: 150 }`. Preset limits use Chromium emulation; `offline` and `airplane` work in all browsers and Electron.
+
+## Unreleased — network conditions
+
+- Playwright exports now preserve `network` steps. Offline mode and resets work across supported browsers and Electron. Throttling requires a Chromium web test.
+
+- New `network` step for web and Electron tests: `offline`, `reset`/`online`, and an object with `offline`, `latencyMs`, `downloadKbps`, and `uploadKbps`. Offline works in Chromium, Firefox, WebKit, and Electron. Latency and speed limits use Chromium CDP emulation on web tests and give a clear error on other browsers.
+
+## Unreleased — better run memory
+
+- Run memory now also records when a test passes after a saved failure (kind `fix`), and failure diagnosis sends recent memory to the AI model. `ruvi memory forget <id|text>` removes one entry, `ruvi memory list` shows short ids, and prompts receive up to 20 recent entries.
+
+## Unreleased — replay cache
+
+- `cache: true` or `ruvi run --cache` now replays AI queries from passing runs in `.ruvi/cache/` without a model call. Automatic retries refresh queries, and failed runs leave the cache unchanged. The cache key includes the test fingerprint (steps, target, vars, browser, viewport, profile) and the step, so a changed test or setting runs again. Actions, assertions and tests containing secrets always run live. Dry runs, `verify`, `reproduce`, and `regression create` never read or fill the cache. `--no-cache` turns replay off. Added `ruvi cache clear` and an MCP `cache` option for `ruvi_run_test`.
 
 ## Unreleased — release-review correctness fixes
 

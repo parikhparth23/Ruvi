@@ -1,13 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chatJson, recordAiCall, resolveAiConfig } from '../core/ai.js';
-import { auditAccessibility, type A11yIssue } from '../core/a11y.js';
+import { auditAccessibility, type A11yIssue, type A11yOptions } from '../core/a11y.js';
 import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
 import { knowledgeSection } from '../core/knowledge.js';
 import { memorySection } from '../core/memory.js';
+import { chromiumThrottle, RESET_THROTTLE } from '../core/network.js';
 import { readPerformance, type PerformanceMetrics } from '../core/performance.js';
 import type { AppSnapshot, HealInfo, Platform, TargetConfig, VisualClip } from '../core/types.js';
-import type { Driver, DriverContext, MockRule } from './base.js';
+import type { Driver, DriverContext, MockRule, NetworkConditions } from './base.js';
 import { errorMessage, loadMidscene, resolveExistingPath, resolveTargetUrl } from './util.js';
 
 type Playwright = typeof import('playwright');
@@ -34,6 +35,7 @@ export class PageDriver implements Driver {
   private ctx!: DriverContext;
   private traceStarted = false;
   private mocks: Array<{ pattern: RegExp; handler: (route: import('playwright').Route) => Promise<void> }> = [];
+  private cdp?: import('playwright').CDPSession;
 
   constructor(platform: 'web' | 'electron') {
     this.platform = platform;
@@ -44,6 +46,7 @@ export class PageDriver implements Driver {
   }
 
   async init(target: TargetConfig, specDir: string, ctx: DriverContext): Promise<void> {
+    this.cdp = undefined;
     this.specDir = specDir;
     this.ctx = ctx;
     this.pw = await import('playwright');
@@ -397,8 +400,35 @@ Choose the candidate that best matches what the old selector or the page should 
     this.mocks = keep;
   }
 
-  async a11yAudit(rules?: string[]): Promise<A11yIssue[]> {
-    return await auditAccessibility(this.needPage(), rules);
+  async network(conditions: NetworkConditions): Promise<void> {
+    const context = this.context;
+    if (!context) throw new Error('The browser context is not open.');
+    const offline = !!conditions.offline;
+    const throttle = chromiumThrottle(conditions);
+
+    // Reset page-specific limits before restoring context-wide connectivity.
+    // A detached session must fail the step instead of reporting a false reset.
+    if (!throttle) {
+      if (this.cdp) {
+        await this.cdp.send('Network.emulateNetworkConditions', RESET_THROTTLE);
+      }
+      await context.setOffline(offline);
+      return;
+    }
+
+    if (this.platform !== 'web' || (this.ctx.browser && this.ctx.browser !== 'chromium')) {
+      throw new Error('Network latency and speed limits are only supported on chromium web tests. Use offline: true for other browsers.');
+    }
+    await context.setOffline(false);
+    if (!this.cdp) {
+      this.cdp = await context.newCDPSession(this.needPage());
+      await this.cdp.send('Network.enable');
+    }
+    await this.cdp.send('Network.emulateNetworkConditions', throttle);
+  }
+
+  async a11yAudit(options?: A11yOptions): Promise<A11yIssue[]> {
+    return await auditAccessibility(this.needPage(), options);
   }
 
   async i18nAudit(request: I18nRequest): Promise<I18nIssue[]> {

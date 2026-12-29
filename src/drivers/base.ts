@@ -1,4 +1,4 @@
-import type { A11yIssue } from '../core/a11y.js';
+import type { A11yIssue, A11yOptions } from '../core/a11y.js';
 import type { I18nIssue, I18nRequest } from '../core/i18n.js';
 import type { PerformanceMetrics } from '../core/performance.js';
 import type { AppSnapshot, BrowserName, HealInfo, Platform, TargetConfig, VisualClip } from '../core/types.js';
@@ -18,6 +18,13 @@ export interface DriverContext {
   /** Record a Playwright trace (artifacts/trace.zip). */
   trace?: boolean;
   onLog: (line: string) => void;
+}
+
+export interface NetworkConditions {
+  offline?: boolean;
+  latencyMs?: number;
+  downloadKbps?: number;
+  uploadKbps?: number;
 }
 
 export interface MockRule {
@@ -62,8 +69,10 @@ export interface Driver {
   mock?(rule: MockRule): Promise<void>;
   /** Web and Electron: remove one mock (or all mocks when url is omitted). */
   unmock?(url?: string): Promise<void>;
-  /** Web and Electron: run built-in accessibility checks. */
-  a11yAudit?(rules?: string[]): Promise<A11yIssue[]>;
+  /** Web and Electron: set network conditions (offline, latency, speed limits). */
+  network?(conditions: NetworkConditions): Promise<void>;
+  /** Web, Electron, Android and iOS: run built-in accessibility checks. */
+  a11yAudit?(options?: A11yOptions): Promise<A11yIssue[]>;
   /** Web and Electron: run internationalization checks on the page. */
   i18nAudit?(request: I18nRequest): Promise<I18nIssue[]>;
   /** Web and Electron: read navigation and resource timing. */

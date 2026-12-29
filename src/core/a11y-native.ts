@@ -1,3 +1,5 @@
+import type { A11yIssue, A11ySeverity } from './a11y.js';
+
 /**
  * Accessibility checks for Android and iOS screen trees.
  * Android trees come from `adb shell uiautomator dump`; iOS trees come from
@@ -25,10 +27,25 @@ export interface NativeNode {
   bounds?: NativeBounds;
 }
 
+export const NATIVE_A11Y_RULES = [
+  'control-label',
+  'image-alt',
+  'touch-target',
+  'duplicate-id',
+  'duplicate-label',
+  'duplicate-bounds',
+  'redundant-description',
+  'editable-content-desc',
+] as const;
+
+/** Android bounds are in physical pixels, converted to dp. WDA bounds are already in points. */
+const MIN_TARGET: Record<NativePlatform, number> = { android: 48, ios: 44 };
+
 const INTERACTIVE_ANDROID = new Set([
   'Button', 'ImageButton', 'CheckBox', 'Switch', 'EditText', 'AutoCompleteTextView', 'MultiAutoCompleteTextView',
   'RadioButton', 'ToggleButton', 'Chip',
 ]);
+const EDITABLE_ANDROID = new Set(['EditText', 'AutoCompleteTextView', 'MultiAutoCompleteTextView']);
 const INTERACTIVE_IOS = new Set([
   'Button', 'Link', 'TextField', 'SecureTextField', 'SearchField', 'Switch', 'Stepper', 'Slider', 'SegmentedControl',
   'TabBar', 'MenuItem', 'PickerWheel', 'Cell',
@@ -137,6 +154,94 @@ export function parseIosSource(source: unknown): NativeNode[] {
   };
   walk(source);
   return nodes;
+}
+
+/** Check one native screen tree. */
+export function auditNativeTree(platform: NativePlatform, nodes: NativeNode[], rules?: string[], androidDensityDpi = 160): A11yIssue[] {
+  const out: A11yIssue[] = [];
+  const allowed = rules && new Set(rules.map((rule) => rule.toLowerCase()));
+  const push = (rule: string, severity: A11ySeverity, message: string) => {
+    if (out.length < 200 && (!allowed || allowed.has(rule))) out.push({ rule, severity, selector: '', message });
+  };
+  const interactive = platform === 'android' ? INTERACTIVE_ANDROID : INTERACTIVE_IOS;
+  const min = MIN_TARGET[platform];
+  const scale = platform === 'android' ? androidDensityDpi / 160 : 1;
+  const unit = platform === 'android' ? 'dp' : 'pt';
+  const idCounts = new Map<string, number>();
+  const labelCounts = new Map<string, number>();
+  const boundsCounts = new Map<string, number>();
+
+  for (const node of nodes) {
+    if (node.id) idCounts.set(node.id, (idCounts.get(node.id) ?? 0) + 1);
+  }
+
+  for (const node of nodes) {
+    const label = (node.label ?? '').trim();
+    const text = (node.text ?? '').trim();
+    const isControl = interactive.has(node.role);
+    // A switch state or text field value is not an accessibility label.
+    const name = platform === 'ios' && (isControl || node.image) ? label : label || text;
+    if (isControl && !name) {
+      push('control-label', 'high', `${node.role} has no accessibility label or text${node.id ? ` (${node.id})` : ''}.`);
+    }
+    if (node.image && !name && (node.clickable || isControl)) {
+      push('image-alt', 'high', `${node.role} has no accessibility label (content description)${node.id ? ` (${node.id})` : ''}.`);
+    }
+    if (platform === 'android' && EDITABLE_ANDROID.has(node.role) && label) {
+      push(
+        'editable-content-desc',
+        'medium',
+        `${node.role} uses a content description "${label.slice(0, 24)}" as its label. Give the field a separate text label instead.`,
+      );
+    }
+    // WebDriverAgent normally exposes a UILabel as StaticText with equal
+    // label and value, including the text node nested inside a UIButton.
+    const staticText = platform === 'ios' && node.role === 'StaticText';
+    if (!staticText && label && text && label.toLowerCase() === text.toLowerCase()) {
+      push('redundant-description', 'medium', `${node.role} has the same text and label ("${text.slice(0, 24)}"). Set only one.`);
+    }
+    if ((isControl || node.clickable) && name) {
+      labelCounts.set(name, (labelCounts.get(name) ?? 0) + 1);
+    }
+    if (node.clickable && node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
+      const b = node.bounds;
+      const key = `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.width)},${Math.round(b.height)}`;
+      boundsCounts.set(key, (boundsCounts.get(key) ?? 0) + 1);
+    }
+    if (node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
+      const width = node.bounds.width / scale;
+      const height = node.bounds.height / scale;
+      if ((isControl || node.clickable) && (width < min || height < min)) {
+        push(
+          'touch-target',
+          'low',
+          `${node.role}${name ? ` "${name.slice(0, 24)}"` : ''} is ${Number(width.toFixed(2))}x${Number(height.toFixed(2))} ${unit}. Aim for at least ${min}x${min} ${unit}.`,
+        );
+      }
+    }
+    if (platform === 'android' && node.id && (idCounts.get(node.id) ?? 0) > 1) {
+      push('duplicate-id', 'medium', `The id "${node.id}" is used ${idCounts.get(node.id)} times.`);
+      idCounts.delete(node.id);
+    }
+  }
+  for (const [name, count] of labelCounts) {
+    if (count > 1) {
+      push('duplicate-label', 'low', `The label "${name.slice(0, 24)}" is used by ${count} controls. Give each control a different label.`);
+    }
+  }
+  for (const [key, count] of boundsCounts) {
+    if (count > 1) {
+      push('duplicate-bounds', 'medium', `${count} clickable controls have the same area (${key}). Make sure each one can be tapped.`);
+    }
+  }
+  return out;
+}
+
+/** Keep only the rules the user asked for. Unknown names were already rejected at parse time. */
+export function filterNativeIssues(issues: A11yIssue[], rules?: string[]): A11yIssue[] {
+  if (!rules) return issues;
+  const allowed = new Set(rules.map((r) => r.toLowerCase()));
+  return issues.filter((issue) => allowed.has(issue.rule));
 }
 
 /** Visible text and labels from a native tree, joined for text checks. */

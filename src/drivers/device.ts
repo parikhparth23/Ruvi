@@ -1,7 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { nativeTreeText, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
+import { selectA11yRules, type A11yIssue, type A11yOptions } from '../core/a11y.js';
+import { auditNativeTree, nativeTreeText, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
 import { checkI18nText, type I18nIssue, type I18nRequest } from '../core/i18n.js';
 import type { Platform, TargetConfig } from '../core/types.js';
 import type { Driver, DriverContext } from './base.js';
@@ -17,7 +18,6 @@ import {
 } from './util.js';
 
 type AnyAgent = Record<string, any>;
-
 const execFileAsync = promisify(execFile);
 
 /**
@@ -241,6 +241,26 @@ export class DeviceDriver implements Driver {
       return nodes;
     }
     throw new Error('The screen tree is not available on native desktop.');
+  }
+
+  async a11yAudit(options?: A11yOptions): Promise<A11yIssue[]> {
+    if (this.platform === 'android' || this.platform === 'ios') {
+      const rules = selectA11yRules(options, 'native');
+      if (rules?.length === 0) return [];
+      let densityDpi: number | undefined;
+      if (this.platform === 'android' && (!rules || rules.includes('touch-target'))) {
+        const output = await this.runAdb('shell', 'wm', 'density');
+        const density = output.match(/Override density:\s*(\d+)/i) ?? output.match(/Physical density:\s*(\d+)/i);
+        densityDpi = Number(density?.[1]);
+        if (!Number.isSafeInteger(densityDpi) || densityDpi <= 0) {
+          throw new Error('Cannot check Android touch targets without a valid display density from adb shell wm density.');
+        }
+      }
+      return auditNativeTree(this.platform, await this.readNativeTree(), rules, densityDpi);
+    }
+    throw new Error(
+      'The "a11y" step is not supported on native desktop yet: the desktop driver only sees screenshots, not an accessibility tree. Use a11y on web, Electron, Android, or iOS. On desktop, use an AI assert step for specific checks.',
+    );
   }
 
   /**
