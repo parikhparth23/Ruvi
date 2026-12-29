@@ -56,7 +56,8 @@ export function stepCacheKey(platform: Platform, step: Step, scope = '', index =
   if (!isCacheable(step)) return undefined;
   const hash = crypto
     .createHash('sha256')
-    .update(`query-v2|${platform}|${index}|${JSON.stringify(step)}`)
+    // Older entries may have come from failed runs.
+    .update(`query-v3|${platform}|${index}|${JSON.stringify(step)}`)
     .digest('hex')
     .slice(0, 32);
   return scope ? `${scope.slice(0, 24)}-${hash}` : hash;

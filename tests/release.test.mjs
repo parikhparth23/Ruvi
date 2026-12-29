@@ -150,6 +150,61 @@ test('query replay keeps separate answers when switching browsers and back', asy
   assert.equal((await read('chromium')).queries?.quantity, 3);
 });
 
+test('a failed run cannot seed a retry with a wrong query answer', async t => {
+  const cwd = fixture();
+  const spec = parseSpec([
+    'platform: web', 'cache: true', 'steps:',
+    '  - query: { name: quantity, prompt: Read quantity }',
+    'after:', '  - assert: "Quantity is {{quantity}}"',
+  ].join('\n'), path.join(cwd, 'quantity.yaml'));
+  let reads = 0;
+  for (const name of ['init', 'close', 'screenshot', 'pageState']) {
+    t.mock.method(PageDriver.prototype, name, async () => {});
+  }
+  t.mock.method(PageDriver.prototype, 'aiQuery', async () => ++reads);
+  t.mock.method(PageDriver.prototype, 'aiAssert', async prompt => assert.equal(prompt, 'Quantity is 2'));
+  const first = await runSpec(spec, { cwd });
+  assert.equal(first.status, 'failed');
+  assert.equal(first.queries.quantity, 1);
+  assert.equal(fs.existsSync(cacheDir(cwd)), false);
+  const retry = await runSpec(spec, { cwd });
+  assert.equal(retry.status, 'passed');
+  assert.equal(retry.queries.quantity, 2);
+  const replay = await runSpec(spec, { cwd });
+  assert.equal(replay.status, 'passed');
+  assert.equal(replay.steps[0].cached, true);
+  assert.equal(reads, 2);
+});
+
+test('CLI retries refresh stale answers even when an earlier run passed', () => {
+  const cwd = fixture();
+  fs.writeFileSync(path.join(cwd, 'quantity.yaml'), [
+    'platform: web', 'cache: true', 'steps:',
+    '  - query: { name: quantity, prompt: Read quantity }',
+    '  - assert: "Quantity is {{quantity}}"',
+  ].join('\n'));
+  const mock = path.join(cwd, 'driver.mjs');
+  fs.writeFileSync(mock, [
+    `import { PageDriver } from ${JSON.stringify(pathToFileURL(path.join(dist, 'drivers/page.js')).href)};`,
+    'const driver = PageDriver.prototype;',
+    'driver.init = driver.close = driver.screenshot = driver.pageState = async () => {};',
+    'driver.aiQuery = async () => process.env.QUANTITY;',
+    'driver.aiAssert = async prompt => {',
+    "  if (prompt !== 'Quantity is ' + process.env.QUANTITY) throw Error('Quantity changed');",
+    '};',
+  ].join('\n'));
+  const check = (qty, ...flags) => {
+    const res = spawnSync(process.execPath, [
+      '--import', pathToFileURL(mock).href, cli, 'run', 'quantity.yaml', '--json', ...flags,
+    ], { cwd, env: { ...env, QUANTITY: qty }, encoding: 'utf8', timeout: 15000 });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    return JSON.parse(res.stdout);
+  };
+  assert.equal(check('1').queries.quantity, '1');
+  assert.equal(check('2', '--retries', '1').queries.quantity, '2');
+  assert.equal(check('2').steps[0].cached, true);
+});
+
 test('a secret query is never written to the replay cache', async t => {
   const cwd = fixture();
   const spec = parseSpec([

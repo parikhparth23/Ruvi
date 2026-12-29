@@ -8,9 +8,10 @@ clustering, Playwright export, baseline approval, and the AI replay cache.
 ## Replay cache (no model calls)
 
 AI queries can reuse a previous answer when you expect the same app state.
-With `cache: true` in the test, or `--cache` on `ruvi run`, RUVI saves each
-successful `query` in `.ruvi/cache/` and replays it on the next run with the
-same test and settings. Replayed steps show `cached` in the CLI and report.
+With `cache: true` in the test or `--cache` on `ruvi run`, RUVI saves query
+answers in `.ruvi/cache/` only after the whole run passes, including its
+`after` steps. Replayed steps show `cached` in the CLI and report.
+Automatic retries always read fresh answers and update the cache on success.
 
 - **Safe by default:** off unless you ask for it.
 - **Invalidates on change:** the key includes the test fingerprint (steps,

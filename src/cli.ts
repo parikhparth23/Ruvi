@@ -539,6 +539,7 @@ async function run(args: string[]): Promise<void> {
             updateBaselines: flags.updateBaselines,
             requireBaselines: flags.requireBaselines,
             cache: flags.noCache ? false : flags.forceCache ? true : undefined,
+            refreshCache: a > 1,
             onStep: (sr) => say(stepLine(sr)),
             onLog: (line) => say(`         · ${line}`),
           });

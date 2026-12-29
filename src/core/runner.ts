@@ -52,6 +52,8 @@ export interface RunOptions {
   headed?: boolean;
   /** true = replay and fill the cache, false = never use the cache, undefined = use the spec setting (off by default). */
   cache?: boolean;
+  /** On retry, bypass saved answers and replace them only if this run passes. */
+  refreshCache?: boolean;
   /** Record a WebM video of web and Electron runs (artifacts/video.webm). */
   video?: boolean;
   /** On web and Electron, ask the AI model for a new selector when a selector step fails. */
@@ -613,9 +615,11 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   const cache: CacheState = { data: {}, useCache: false, dirty: false, scope: result.specHash };
   const hasSecrets = !!spec.secrets?.length || planned.some(({ step }) => hasSecret(step));
   if (cacheWanted && !dryRun && !hasSecrets) {
-    cache.data = loadCache(cacheFile(spec.file, cwd, cache.scope));
+    if (!opts.refreshCache) cache.data = loadCache(cacheFile(spec.file, cwd, cache.scope));
     cache.useCache = true;
-    emitLog('Replay cache is on: saved queries replay without a model call. Actions and assertions still run.');
+    emitLog(opts.refreshCache
+      ? 'Retrying with fresh queries. A passing run will update the cache.'
+      : 'Replay cache is on: saved queries replay without a model call. Actions and assertions still run.');
   } else if (cacheWanted && !dryRun) {
     emitLog('Replay disabled because this test uses secrets.');
   } else if (cacheWanted && dryRun) {
@@ -768,7 +772,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   const usage = summarizeAiUsage(aiSession);
   if (usage.calls > 0) result.aiUsage = usage;
 
-  if (cache.dirty && cache.useCache) {
+  if (!failed && cache.dirty && cache.useCache) {
     try {
       saveCache(cacheFile(spec.file, cwd, cache.scope), pruneCache(cache.data, cache.scope ?? ''));
     } catch {
