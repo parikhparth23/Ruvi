@@ -805,6 +805,23 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
       if (result.status === 'failed') {
         const bad = result.steps.find((s) => s.status === 'failed');
         addMemory('run', `Test "${result.name}" (${result.file}) failed at step "${bad?.title ?? 'unknown'}"${bad?.error ? `: ${bad.error.split('\n')[0].slice(0, 160)}` : ''}`, cwd);
+      } else {
+        // A pass after a saved failure is a fix worth remembering.
+        try {
+          const saved = fs.readFileSync(lastFailureFile(cwd), 'utf8');
+          const lf = JSON.parse(saved) as Partial<RunResult> & { runId?: string; step?: string };
+          // Multiple browsers, profiles and data rows can all share the same file.
+          const sameRun = lf.specHash ? lf.specHash === result.specHash :
+            lf.caseLabel === result.caseLabel && lf.profile === result.profile &&
+            (!lf.browser || lf.browser === result.browser) &&
+            (!lf.viewport || (lf.viewport.width === result.viewport?.width && lf.viewport.height === result.viewport?.height));
+          if (lf.file === result.file && sameRun) {
+            const fixedRunId = lf.runId || crypto.createHash('sha256').update(saved).digest('hex');
+            addMemory('fix', `Test "${result.name}" (${result.file}) now passes${lf.step ? ` (was failing at "${lf.step}")` : ''}.`, cwd, fixedRunId);
+          }
+        } catch {
+          // no saved failure for this project
+        }
       }
     }
   } catch {

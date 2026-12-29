@@ -30,6 +30,30 @@ ruvi run tests/checkout.yaml --cache   # same test: reuse query answers
 ruvi cache clear                       # after the app changes
 ```
 
+## Run memory
+
+RUVI writes short facts to `.ruvi/memory.json` and gives the most recent ones
+to the AI as context in `explore`, `generate`, failure diagnosis, selector
+healing, and `--changed --ai`. It remembers:
+
+- failed steps and the first line of the error,
+- healed selectors (`old → new`),
+- tests that pass again with the same data and settings after a saved failure,
+- flaky flips and explore findings,
+- your own notes.
+
+```bash
+ruvi memory list                      # show entries with short ids
+ruvi memory add "Use the staging tenant for coupons"
+ruvi memory forget 3f2a9c1b             # forget one entry by id or text
+ruvi memory clear                     # forget everything
+```
+
+If several entries match, use a unique ID. An ambiguous match leaves memory unchanged.
+
+Secrets are not written to memory: values marked `secret: true` are masked
+before a run is saved.
+
 ## 1. Try the checkout demo
 
 After [installing from source](install.md), run the demo in the repository root.
