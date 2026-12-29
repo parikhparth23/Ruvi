@@ -9,11 +9,11 @@ clustering, Playwright export, and baseline approval.
 
 RUVI writes short facts to `.ruvi/memory.json` and gives the most recent ones
 to the AI as context in `explore`, `generate`, failure diagnosis, selector
-healing, `--changed --ai`, and visual change notes. It remembers:
+healing, and `--changed --ai`. It remembers:
 
 - failed steps and the first line of the error,
 - healed selectors (`old → new`),
-- tests that pass again after a saved failure (a fix),
+- tests that pass again with the same data and settings after a saved failure,
 - flaky flips and explore findings,
 - your own notes.
 
@@ -23,6 +23,8 @@ ruvi memory add "Use the staging tenant for coupons"
 ruvi memory forget 3f2a9c1b             # forget one entry by id or text
 ruvi memory clear                     # forget everything
 ```
+
+If several entries match, use a unique ID. An ambiguous match leaves memory unchanged.
 
 Secrets are not written to memory: values marked `secret: true` are masked
 before a run is saved.

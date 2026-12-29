@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { PageDriver } from '../dist/drivers/page.js';
 import { recordHistory, testStats } from '../dist/core/health.js';
-import { addMemory, forgetMemory, loadMemory } from '../dist/core/memory.js';
+import { addMemory, clearMemory, forgetMemory, loadMemory } from '../dist/core/memory.js';
 import { executeStep, runSpec } from '../dist/core/runner.js';
 import { parseSpec, parseStep } from '../dist/core/spec.js';
 import { compareVisual, baselineFile } from '../dist/core/visual.js';
@@ -95,6 +95,16 @@ test('memory forget removes one entry by id prefix or text', () => {
   assert.equal(forgetMemory(cwd, '').length, 0);
 });
 
+test('forget preserves ambiguous entries and prioritizes an ID over text', () => {
+  const cwd = tmpDir();
+  const first = addMemory('note', 'coupon code', cwd);
+  const second = addMemory('note', 'coupon ' + first.id, cwd);
+  assert.throws(() => forgetMemory(cwd, 'coupon'), /multiple/i);
+  assert.equal(loadMemory(cwd).length, 2);
+  assert.deepEqual(forgetMemory(cwd, first.id), [first]);
+  assert.deepEqual(loadMemory(cwd), [second]);
+});
+
 test('a passing run after a saved failure records a fix in memory', async (t) => {
   const cwd = tmpDir();
   fs.mkdirSync(path.join(cwd, 'tests'), { recursive: true });
@@ -112,6 +122,41 @@ test('a passing run after a saved failure records a fix in memory', async (t) =>
   assert.ok(fix, 'expected a fix memory entry');
   assert.match(fix.text, /now passes/);
   assert.match(fix.text, /click #pay/);
+  forgetMemory(cwd, fix.id);
+  await runSpec(spec, { cwd });
+  assert.equal(loadMemory(cwd).some(e => e.kind === 'fix'), false);
+  fs.writeFileSync(path.join(cwd, '.ruvi', 'last-failure.json'),
+    JSON.stringify({ file: result.file, specHash: result.specHash }));
+  await runSpec(spec, { cwd, browser: 'firefox' });
+  assert.equal(loadMemory(cwd).some(e => e.kind === 'fix'), false);
+  await runSpec(spec, { cwd });
+  assert.equal(loadMemory(cwd).some(e => e.kind === 'fix'), true);
+});
+
+test('each saved failure produces at most one fix, even after forgetting or clearing memory', async (t) => {
+  const cwd = tmpDir();
+  const failure = path.join(cwd, '.ruvi', 'last-failure.json');
+  fs.mkdirSync(path.dirname(failure), { recursive: true });
+  const spec = parseSpec('platform: web\nname: Pay\nsteps:\n  - wait: 1\n', path.join(cwd, 'pay.yaml'));
+  t.mock.method(PageDriver.prototype, 'init', async () => {});
+  t.mock.method(PageDriver.prototype, 'close', async () => {});
+  const fixes = () => loadMemory(cwd).filter(e => e.kind === 'fix');
+  const saved = JSON.stringify({ file: 'pay.yaml', runId: 'run-1' });
+  fs.writeFileSync(failure, saved);
+  await runSpec(spec, { cwd });
+  for (let i = 0; i < 11; i++) addMemory('note', 'Note ' + i, cwd);
+  await runSpec(spec, { cwd });
+  assert.equal(fixes().length, 1);
+  forgetMemory(cwd, fixes()[0].id);
+  await runSpec(spec, { cwd });
+  assert.equal(fixes().length, 0);
+  assert.equal(fs.readFileSync(failure, 'utf8'), saved);
+  fs.writeFileSync(failure, JSON.stringify({ file: 'pay.yaml', runId: 'run-2' }));
+  await runSpec(spec, { cwd });
+  assert.equal(fixes().length, 1);
+  clearMemory(cwd);
+  await runSpec(spec, { cwd });
+  assert.equal(fixes().length, 0);
 });
 
 test('visual step fails when the baseline is missing and requireBaselines is on', () => {
