@@ -189,7 +189,7 @@ export function selectA11yRules(options?: A11yOptions, platform?: 'web' | 'nativ
   return [...selected];
 }
 
-/** Run accessibility checks in each frame of the page and return issues. */
+/** Check the page and its visible same-origin embedded content. */
 export async function auditAccessibility(page: Page, input?: A11yOptions | string[]): Promise<A11yIssue[]> {
   const options = Array.isArray(input) ? { rules: input } : input;
   const allowed = selectA11yRules(options, 'web');
@@ -210,17 +210,10 @@ export async function auditAccessibility(page: Page, input?: A11yOptions | strin
           }
         }
 
-        // Include open shadow roots so components inside them are checked too.
-        const roots: (Document | ShadowRoot)[] = [document];
-        for (let i = 0; i < roots.length; i++) {
-          for (const el of Array.from(roots[i].querySelectorAll('*'))) {
-            const sr = (el as HTMLElement).shadowRoot;
-            if (sr && !roots.includes(sr)) roots.push(sr);
-          }
-        }
         const parentOrHost = (el: Element): Element | null => {
-          const root = el.getRootNode();
-          return el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+          // A frame owner may live in a different window, with its own ShadowRoot class.
+          const root = el.getRootNode() as Document | ShadowRoot;
+          return el.parentElement ?? ('host' in root ? root.host : null);
         };
         const isExcluded = (el: Element | null): boolean => {
           if (!excluded.length) return false;
@@ -229,6 +222,31 @@ export async function auditAccessibility(page: Page, input?: A11yOptions | strin
           }
           return false;
         };
+        const skipFrame = (el: Element): boolean => {
+          if (isExcluded(el)) return true;
+          const rect = el.getBoundingClientRect();
+          if (!rect.width || !rect.height || el.ownerDocument.defaultView?.getComputedStyle(el).visibility !== 'visible') return true;
+          for (let cur: Element | null = el; cur; cur = parentOrHost(cur)) {
+            if (cur.matches('[aria-hidden="true" i], [inert]')) return true;
+          }
+          return false;
+        };
+        // frameElement is null across an origin boundary, including opaque sandboxed frames.
+        // Walk every owner so exclusions on an outer widget cover nested frames as well.
+        const topLevel = window === window.top;
+        for (let current: Window = window; current !== window.top; current = current.parent) {
+          const owner = current.frameElement;
+          if (!owner || skipFrame(owner)) return [];
+        }
+
+        // Include open shadow roots so components inside them are checked too.
+        const roots: (Document | ShadowRoot)[] = [document];
+        for (let i = 0; i < roots.length; i++) {
+          for (const el of Array.from(roots[i].querySelectorAll('*'))) {
+            const sr = (el as HTMLElement).shadowRoot;
+            if (sr && !roots.includes(sr)) roots.push(sr);
+          }
+        }
         const queryAll = (selector: string): Element[] => {
           const found: Element[] = [];
           for (const root of roots) {
@@ -273,18 +291,20 @@ export async function auditAccessibility(page: Page, input?: A11yOptions | strin
         const refText = (el: Element | null | undefined) =>
           text(el) || String(el?.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ').trim();
 
-        const lang = document.documentElement.getAttribute('lang');
-        if (!lang || !lang.trim()) {
-          push('html-lang', 'medium', document.documentElement, 'The <html> element has no lang attribute.');
-        } else {
-          try {
-            Intl.getCanonicalLocales(lang.trim());
-          } catch {
-            push('html-lang', 'medium', document.documentElement, `The <html> lang value "${lang}" is not a valid language tag.`);
+        if (topLevel) {
+          const lang = document.documentElement.getAttribute('lang');
+          if (!lang || !lang.trim()) {
+            push('html-lang', 'medium', document.documentElement, 'The <html> element has no lang attribute.');
+          } else {
+            try {
+              Intl.getCanonicalLocales(lang.trim());
+            } catch {
+              push('html-lang', 'medium', document.documentElement, `The <html> lang value "${lang}" is not a valid language tag.`);
+            }
           }
-        }
-        if (!document.title || !document.title.trim()) {
-          push('document-title', 'medium', null, 'The page has no title.');
+          if (!document.title || !document.title.trim()) {
+            push('document-title', 'medium', null, 'The page has no title.');
+          }
         }
 
         for (const img of queryAll('img, input[type="image"]')) {
@@ -388,8 +408,8 @@ export async function auditAccessibility(page: Page, input?: A11yOptions | strin
           if (!nameOf(el)) push('link-name', 'high', el, 'The link has no accessible name.');
         }
         for (const el of queryAll('iframe')) {
-          if (!el.getAttribute('title')?.trim()) {
-            push('frame-title', 'medium', el, 'The iframe has no title.');
+          if (!skipFrame(el) && !labelFor(el)) {
+            push('frame-title', 'medium', el, 'The iframe has no title or accessible label.');
           }
         }
 
@@ -640,7 +660,7 @@ export async function auditAccessibility(page: Page, input?: A11yOptions | strin
           lastHeading = level;
         }
 
-        if (queryAll('main, [role="main"]').length === 0) {
+        if (topLevel && queryAll('main, [role="main"]').length === 0) {
           push('main-landmark', 'low', null, 'The page has no main landmark (<main> or role="main").');
         }
 

@@ -2,18 +2,22 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — accessibility upgrade warning
+
+**Existing web and Electron tests using `a11y: {}` may start failing.** The default audit now runs 21 rules, up from 9, and also checks open shadow trees and visible same-origin frames. Review new findings before upgrading CI. To keep the previous rule list while you investigate, use the [explicit nine-rule example](docs/features.md#accessibility-testing).
+
 ## Unreleased — more native accessibility checks
 
-- New Android and iOS `a11y` rules: `duplicate-label` (two controls with the same label), `duplicate-bounds` (clickable controls with the same area), `redundant-description` (same text and label), and `editable-content-desc` (Android: an editable field that uses a content description as its label). Native steps take the same `rules`, `ignore`, and `wcag` options as web (`exclude` is web only). Android and iOS still have no contrast, clipped-text, or Dynamic Type checks because the screen tree has no colors or font sizes. Tested with recorded tree fixtures only.
+- New Android and iOS `a11y` rules include `duplicate-label`, `duplicate-bounds`, `redundant-description` and Android `editable-content-desc`. Native steps accept `rules`, `ignore` and `wcag`. The `exclude` option applies only to web and Electron. Screen trees lack the colors and font sizes needed to check contrast, clipped text and Dynamic Type.
 
 ## Unreleased — more web accessibility checks
 
-- New web `a11y` rules: `empty-heading`, `aria-valid` (missing ARIA id references and bad ARIA values), `aria-structure` (roles with wrong or missing children or parents), `list-structure`, `meta-viewport` (zoom blocked), `target-size` (click targets under 24x24 CSS px, WCAG 2.2 AA), `video-captions` (unmuted video without a captions track), and `same-link-text` (same link text to different pages).
-- `a11y` options: `ignore: [rule...]`, `wcag: A|AA` (WCAG level filter, includes WCAG 2.2 AA rules), and `exclude: [selector...]` to skip part of the page. The check now reads open shadow DOM and same-origin frames, and reports up to 1000 issues.
+- New web rules include `empty-heading`, `aria-valid`, `aria-structure`, `list-structure`, `meta-viewport`, `target-size` (small controls without enough spacing), `video-captions` and `same-link-text`.
+- Use `ignore`, `wcag` and `exclude` to narrow the audit. The 1000-issue limit applies after filtering. Page title, language and main landmark checks apply to the top-level page. The audit checks visible frame names and skips the contents of hidden, excluded and cross-origin frames.
 
 ## Unreleased — accessibility checks on Android and iOS
 
-- The `a11y` step now runs on Android (`adb shell uiautomator dump`) and iOS (WebDriverAgent `/source?format=json`). New native rules: `control-label`, `image-alt`, `touch-target` (48 px Android, 44 px iOS), and `duplicate-id` (Android). Native desktop returns a clear not-supported error because the desktop driver only sees screenshots. Native checks were tested with recorded tree fixtures only, not on live devices.
+- The `a11y` step now reads Android and iOS screen trees. Checks include `control-label`, `image-alt`, `touch-target` (48 dp on Android, 44 pt on iOS) and Android `duplicate-id`. Native desktop remains unsupported. Tests covered recorded trees and verified labels and touch targets on an Android API 37 emulator and an iOS 27.3 simulator.
 
 ## Unreleased — deeper accessibility checks
 

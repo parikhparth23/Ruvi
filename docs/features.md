@@ -338,8 +338,22 @@ values, `role="img"` without a name and image-map areas without alt text.
 Rule filters run before the 1000-item limit, so filtering cannot hide later
 issues. This is a fast built-in check, not a full WCAG audit.
 
-The step also reads open shadow DOM and same-origin frames, reports up to
-1000 issues, and runs in every frame it can reach.
+**Upgrading existing tests** can reveal new failures because the default
+audit expanded from nine web rules to 21. To keep the previous rule list
+while reviewing the new findings, set the rules explicitly.
+
+```yaml
+steps:
+  - a11y:
+      rules: [html-lang, document-title, image-alt, input-label, button-name,
+              link-name, frame-title, duplicate-id, positive-tabindex]
+```
+
+The audit also checks open shadow trees and visible same-origin frames,
+even with the previous rule list. Only the top-level page needs a language,
+title and main landmark for this audit. A visible iframe needs a title or
+accessible label. The audit skips the contents of cross-origin frames and
+hidden frames. Excluding a frame or its container also skips its nested frames.
 
 Options:
 

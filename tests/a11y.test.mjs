@@ -210,6 +210,39 @@ test('a11y step finds the original rules, new rules and options', async (t) => {
   assert.match(JSON.parse(frame.stdout).steps[0].error, /image-alt/);
 });
 
+test('embedded widgets respect frame boundaries without hiding real accessibility issues', async t => {
+  const { chromium } = await import('playwright');
+  const { auditAccessibility } = await import('../dist/core/a11y.js');
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const shop = `<!doctype html><html lang="en"><title>Shop</title><body><main>
+    <iframe title="Advertisement" src="https://ads.test/creative"></iframe>
+    <iframe aria-label="Promo" srcdoc="<p>Sale</p>"></iframe>
+    <iframe hidden srcdoc="<img id=hidden>"></iframe>
+    <iframe title="Sandbox" sandbox srcdoc="<button id=sandboxed></button>"></iframe>
+    <div id="excluded"><iframe title="Support" src="/widget"></iframe></div>
+    <span id="name">Checkout</span><iframe aria-labelledby="name" src="/widget"></iframe>
+  </main></body></html>`;
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    const body = url.host === 'ads.test' ? '<img id=ad><button id=vendor></button>'
+      : url.pathname === '/widget' ? '<iframe title="Pay" srcdoc="<button id=pay></button>"></iframe>' : shop;
+    return route.fulfill({ contentType: 'text/html', body });
+  });
+  await page.goto('https://shop.test/');
+  const issues = await auditAccessibility(page, { exclude: ['#excluded'] });
+  assert.deepEqual(issues.map(i => [i.rule, i.selector]), [['button-name', '#pay']]);
+  assert.deepEqual(await auditAccessibility(page, { exclude: ['#excluded', '#pay'] }), []);
+
+  // The parent is still responsible for naming a visible third-party frame.
+  await page.locator('iframe[src*="ads.test"]').evaluate(el => el.removeAttribute('title'));
+  assert.deepEqual((await auditAccessibility(page, ['frame-title'])).map(i => i.rule), ['frame-title']);
+  await page.setContent('<iframe title="Offers" srcdoc="<p>Sale</p>"></iframe>');
+  const top = await auditAccessibility(page, ['html-lang', 'document-title', 'main-landmark']);
+  assert.deepEqual(top.map(i => i.rule), ['html-lang', 'document-title', 'main-landmark']);
+});
+
 test('rule selection is platform aware and happens before the issue limit', async t => {
   const { chromium } = await import('playwright');
   const { auditAccessibility } = await import('../dist/core/a11y.js');
