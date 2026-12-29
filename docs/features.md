@@ -354,7 +354,8 @@ wins over preset limits and disables the connection.
 Latency and speed limits use Chromium's network emulation, so they work on
 `chromium` web tests only. `offline` and `airplane` work in Chromium, Firefox,
 and WebKit, and in Electron. Send `network: reset` (or `network: online`) before
-the next test step that needs a normal connection.
+the next test step that needs a normal connection. Playwright exports apply
+the same limits and resets, including those in `before` and `after` hooks.
 
 ### Accessibility testing
 
@@ -509,7 +510,7 @@ ruvi export-playwright tests/checkout.yaml --json
 Writes standalone TypeScript tests (`.spec.ts`) for `@playwright/test`. It
 supports deterministic steps: `goto`, `click`, `fill`, `select`, `upload`,
 `download`, `drag`, `press`, `wait`, `expectText`, `expectNotText`,
-`expectVisible`, `expectHidden`, `mock`, `unmock`, `request` (including
+`expectVisible`, `expectHidden`, `mock`, `unmock`, `network`, `request` (including
 `save`/`{{saved}}` templates and expectations), `performance`, `visual`
 (`toHaveScreenshot`), `before`/`after` hooks, `browser`, viewport, `vars`, and
 data-driven `cases` (one `test()` per case). Web tests use the Playwright

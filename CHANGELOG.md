@@ -8,6 +8,8 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
 ## Unreleased — network conditions
 
+- Playwright exports now preserve `network` steps. Offline mode and resets work across supported browsers and Electron. Throttling requires a Chromium web test.
+
 - New `network` step for web and Electron tests: `offline`, `reset`/`online`, and an object with `offline`, `latencyMs`, `downloadKbps`, and `uploadKbps`. Offline works in Chromium, Firefox, WebKit, and Electron. Latency and speed limits use Chromium CDP emulation on web tests and give a clear error on other browsers.
 
 ## Unreleased — release-review correctness fixes

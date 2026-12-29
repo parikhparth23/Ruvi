@@ -21,6 +21,19 @@ export interface NetworkConditionsInput {
   uploadKbps?: number;
 }
 
+/** Chromium uses bytes per second and -1 for an unlimited connection. */
+export const RESET_THROTTLE = { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+
+export function chromiumThrottle(conditions: NetworkConditionsInput) {
+  const { latencyMs = 0, downloadKbps, uploadKbps } = conditions;
+  if (latencyMs === 0 && downloadKbps === undefined && uploadKbps === undefined) return undefined;
+  const bytes = (kbps?: number) => kbps === undefined ? -1 : Math.max(1, Math.round(kbps * 1000 / 8));
+  return {
+    offline: !!conditions.offline, latency: latencyMs,
+    downloadThroughput: bytes(downloadKbps), uploadThroughput: bytes(uploadKbps),
+  };
+}
+
 export const NETWORK_PRESETS: Record<NetworkPreset, NetworkConditionsInput> = {
   '5g': { latencyMs: 10, downloadKbps: 20000, uploadKbps: 10000 },
   '4g': { latencyMs: 50, downloadKbps: 10000, uploadKbps: 5000 },

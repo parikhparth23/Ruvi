@@ -4,6 +4,7 @@ import { chatJson, recordAiCall, resolveAiConfig } from '../core/ai.js';
 import { auditAccessibility, type A11yIssue } from '../core/a11y.js';
 import { knowledgeSection } from '../core/knowledge.js';
 import { memorySection } from '../core/memory.js';
+import { chromiumThrottle, RESET_THROTTLE } from '../core/network.js';
 import { readPerformance, type PerformanceMetrics } from '../core/performance.js';
 import type { AppSnapshot, HealInfo, Platform, TargetConfig, VisualClip } from '../core/types.js';
 import type { Driver, DriverContext, MockRule, NetworkConditions } from './base.js';
@@ -400,18 +401,13 @@ Choose the candidate that best matches what the old selector or the page should 
     const context = this.context;
     if (!context) throw new Error('The browser context is not open.');
     const offline = !!conditions.offline;
-    const latency = conditions.latencyMs ?? 0;
-    const down = conditions.downloadKbps;
-    const up = conditions.uploadKbps;
-    const hasLimits = latency > 0 || down !== undefined || up !== undefined;
+    const throttle = chromiumThrottle(conditions);
 
     // Reset page-specific limits before restoring context-wide connectivity.
     // A detached session must fail the step instead of reporting a false reset.
-    if (!hasLimits) {
+    if (!throttle) {
       if (this.cdp) {
-        await this.cdp.send('Network.emulateNetworkConditions', {
-          offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
-        });
+        await this.cdp.send('Network.emulateNetworkConditions', RESET_THROTTLE);
       }
       await context.setOffline(offline);
       return;
@@ -425,13 +421,7 @@ Choose the candidate that best matches what the old selector or the page should 
       this.cdp = await context.newCDPSession(this.needPage());
       await this.cdp.send('Network.enable');
     }
-    await this.cdp.send('Network.emulateNetworkConditions', {
-      offline,
-      latency,
-      // CDP uses bytes per second; -1 turns a limit off.
-      downloadThroughput: down === undefined ? -1 : Math.max(1, Math.round((down * 1000) / 8)),
-      uploadThroughput: up === undefined ? -1 : Math.max(1, Math.round((up * 1000) / 8)),
-    });
+    await this.cdp.send('Network.emulateNetworkConditions', throttle);
   }
 
   async a11yAudit(rules?: string[]): Promise<A11yIssue[]> {
