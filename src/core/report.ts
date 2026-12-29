@@ -248,7 +248,7 @@ export function renderRunMarkdown(run: RunResult): string {
     if (sr.cached) notes.push('cached');
     if (sr.healed) notes.push(`healed: \`${sr.healed.from}\` → \`${sr.healed.to}\``);
     if (sr.error) notes.push(sr.error.replace(/\|/g, '\\|').replace(/\n+/g, ' '));
-    else if (sr.detail) notes.push(sr.detail.replace(/\|/g, '\\|').replace(/\n+/g, ' '));
+    if (sr.detail) notes.push(sr.detail.replace(/\|/g, '\\|').replace(/\n+/g, ' '));
     if (sr.diff) notes.push(`[visual diff](${sr.diff})`);
     if (sr.screenshot) notes.push(`[screenshot](${sr.screenshot})`);
     lines.push(`| ${sr.index} | ${sr.title.replace(/\|/g, '\\|')} | ${sr.status} | ${sr.ms} ms | ${notes.join('; ')} |`);

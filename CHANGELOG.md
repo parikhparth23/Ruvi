@@ -2,6 +2,9 @@
 
 All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
+## Unreleased — visual change notes
+
+- With `--visual-note`, when a `visual` step mismatches and an AI model is configured, RUVI sends the baseline and current screenshots to the model and appends a short plain-English `What changed:` note to the failure. The note is best-effort and never changes the result. Visual notes are off by default.
 ## Unreleased — locale and time zone settings
 
 - Web tests accept `locale` and `timezone` (for example `de-DE` and `Europe/Berlin`), and `ruvi run` accepts `--locale` and `--timezone` to override them. Values are validated, passed to the browser context, recorded in the run result and last-failure record, and included in the run fingerprint, so verify and the replay cache treat a changed locale or time zone as a new setting.

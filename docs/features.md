@@ -54,6 +54,14 @@ If several entries match, use a unique ID. An ambiguous match leaves memory unch
 Secrets are not written to memory: values marked `secret: true` are masked
 before a run is saved.
 
+## Visual change notes
+
+Use `ruvi run --visual-note` to send the baseline and current screenshot
+to the configured AI model when a visual check fails. A remote model receives
+both images. Mask sensitive regions before creating the baseline and running
+the check. The report shows a short description of what changed. A model error
+leaves the mismatch in place. Visual notes are off by default.
+
 ## 1. Try the checkout demo
 
 After [installing from source](install.md), run the demo in the repository root.

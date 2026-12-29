@@ -170,7 +170,7 @@ ruvi mcp                          # MCP server on stdio
 `ruvi run` options: `--dry-run`, `--headed`, `--video`, `--trace`,
 `--diagnose`, `--heal`, `--cache` / `--no-cache`, `--tags smoke`, `--browser chromium,firefox,webkit`,
 `--viewport phone`, `--viewports desktop,tablet,phone`, `--profile staging`, `--locale de-DE`, `--timezone Europe/Berlin`,
-`--update-baselines`, `--require-baselines`,
+`--update-baselines`, `--require-baselines`, `--visual-note` (shares mismatched screenshots with your model),
 `--parallel N`, `--retries N`, `--changed`, `--changed --ai`, `--base ref`,
 `--junit out.xml`, `--json`, `--shard N/M`, `--include-quarantined`,
 `--slack url`, `--pr-comment`, `--pr N`.

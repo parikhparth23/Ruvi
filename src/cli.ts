@@ -230,6 +230,7 @@ interface RunFlags {
   json: boolean;
   video: boolean;
   heal: boolean;
+  visualNote: boolean;
   updateBaselines: boolean;
   requireBaselines: boolean;
   changed: boolean;
@@ -300,6 +301,7 @@ async function run(args: string[]): Promise<void> {
     json: takeFlag(args, '--json'),
     video: takeFlag(args, '--video'),
     heal: takeFlag(args, '--heal'),
+    visualNote: takeFlag(args, '--visual-note'),
     updateBaselines: takeFlag(args, '--update-baselines'),
     requireBaselines: takeFlag(args, '--require-baselines'),
     changed: takeFlag(args, '--changed'),
@@ -344,6 +346,9 @@ async function run(args: string[]): Promise<void> {
       return raw === undefined ? undefined : normalizeTimezone(raw, '--timezone');
     })(),
   };
+  if (takeFlag(args, '--no-visual-note') && flags.visualNote) {
+    throw new Error('Use either --visual-note or --no-visual-note.');
+  }
   if (flags.ai && !flags.changed) {
     throw new Error('--ai works with --changed: ruvi run --changed --ai (it lets the AI model pick tests for the git diff).');
   }
@@ -549,6 +554,7 @@ async function run(args: string[]): Promise<void> {
             ...(flags.timezone ? { timezone: flags.timezone } : {}),
             ...(activeProfile.name ? { profile: activeProfile.name } : {}),
             updateBaselines: flags.updateBaselines,
+            visualNote: flags.visualNote,
             requireBaselines: flags.requireBaselines,
             cache: flags.noCache ? false : flags.forceCache ? true : undefined,
             refreshCache: a > 1,
@@ -1652,6 +1658,8 @@ Run options:
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
   --cache          Replay saved queries when the test and settings match (no model call)
   --no-cache       Never replay queries, even when the test sets cache: true
+  --visual-note    Send mismatched screenshots to the configured AI model for a change note
+  --no-visual-note Keep visual checks local (default)
   --parallel N     Run up to N test files at the same time (default 1)
   --retries N      Retry a failed test up to N times
   --changed        Run only tests affected by the git diff (with --base ref)
