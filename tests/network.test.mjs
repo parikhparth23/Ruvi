@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
 import { executeStep } from '../dist/core/runner.js';
 import { describeStep, parseStep, stepToYaml } from '../dist/core/spec.js';
@@ -168,4 +169,32 @@ test('Chromium can reconnect after offline, throttle, offline and reset', async 
     await driver.network(conditions);
     assert.equal(await online(), expected);
   }
+});
+
+test('offline, 4g and reset restore HTTP access in Chromium and new tabs', async t => {
+  const { PageDriver } = await import('../dist/drivers/page.js');
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    res.end('online');
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const driver = new PageDriver('web');
+  t.after(async () => {
+    await driver.close();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const url = 'http://127.0.0.1:' + server.address().port;
+  await driver.init({ url }, process.cwd(), { artifactsDir: process.cwd(), timeoutMs: 5000, onLog() {} });
+  for (const mode of ['offline', '4g', 'reset']) {
+    await executeStep(driver, parseStep({ network: mode }, 0), emptyCache(), 'web');
+    const ok = await driver.page.evaluate(() =>
+      fetch('/ping', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok, () => false));
+    assert.equal(ok, mode !== 'offline', mode);
+  }
+  // A page-level CDP override can hide an offline browser context on the original tab.
+  const second = await driver.context.newPage();
+  assert.equal((await second.goto(url, { timeout: 5000 })).status(), 200);
 });
