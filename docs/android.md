@@ -66,7 +66,7 @@ node dist/cli.js doctor
 
 An `a11y` step reads the screen tree with `adb shell uiautomator dump` and
 checks for controls or images without a label, small touch targets (under
-48x48 px), duplicate view ids, duplicate control labels, overlapping
+48x48 dp), duplicate view ids, duplicate control labels, overlapping
 clickable areas, a control that repeats its text as its label, and editable
 fields that use a content description as their label.
 

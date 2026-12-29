@@ -27,7 +27,7 @@ iPhone was not tested.
 
 An `a11y` step reads the accessibility tree from WebDriverAgent
 (`GET /source?format=json`) and checks for controls or images without a
-label, touch targets under 44x44 px, duplicate control labels, overlapping
+label, touch targets under 44x44 pt, duplicate control labels, overlapping
 clickable areas, and a control that repeats its text as its label.
 
 ```yaml

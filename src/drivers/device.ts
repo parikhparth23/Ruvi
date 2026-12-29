@@ -1,7 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { selectA11yRules, type A11yIssue, type A11yOptions } from '../core/a11y.js';
-import { auditNativeTree, filterNativeIssues, parseAndroidUiXml, parseIosSource } from '../core/a11y-native.js';
+import { auditNativeTree, parseAndroidUiXml, parseIosSource, type NativeNode } from '../core/a11y-native.js';
 import type { Platform, TargetConfig } from '../core/types.js';
 import type { Driver, DriverContext } from './base.js';
 import {
@@ -17,16 +18,6 @@ import {
 
 type AnyAgent = Record<string, any>;
 const execFileAsync = promisify(execFile);
-
-async function runAdb(adb: string, args: string[]): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(adb, args, { maxBuffer: 16 * 1024 * 1024, timeout: 60_000 });
-    return String(stdout);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    throw new Error(`adb command failed (${adb} ${args.join(' ')}): ${reason}`);
-  }
-}
 
 /**
  * Start a desktop app. On macOS a ".app" is a folder bundle, so "open" starts it;
@@ -196,22 +187,37 @@ export class DeviceDriver implements Driver {
     return await callAgent(this.needAgent(), AI_NAMES.query, prompt);
   }
 
-  /**
-   * Accessibility checks from the native screen tree.
-   * Android: `uiautomator dump` over adb. iOS: WebDriverAgent `/source?format=json`.
-   */
-  async a11yAudit(options?: A11yOptions): Promise<A11yIssue[]> {
+  private async runAdb(...args: string[]): Promise<string> {
+    const adb = this.adbPath ?? findAdbPath() ?? 'adb';
+    if (this.deviceId) args.unshift('-s', this.deviceId);
+    try {
+      const { stdout } = await execFileAsync(adb, args, { maxBuffer: 16 * 1024 * 1024, timeout: this.ctx?.timeoutMs ?? 60_000 });
+      return String(stdout);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new Error(`adb command failed (${adb} ${args.join(' ')}): ${reason}`);
+    }
+  }
+
+  private async readNativeTree(): Promise<NativeNode[]> {
     if (this.platform === 'android') {
-      const adb = this.adbPath ?? findAdbPath() ?? 'adb';
-      const base = this.deviceId ? ['-s', this.deviceId] : [];
-      const remote = '/sdcard/ruvi-a11y.xml';
-      await runAdb(adb, [...base, 'shell', 'uiautomator', 'dump', remote]);
-      const xml = await runAdb(adb, [...base, 'exec-out', 'cat', remote]);
-      const nodes = parseAndroidUiXml(xml);
-      if (nodes.length === 0) {
-        throw new Error('The Android accessibility tree is empty. Make sure a screen is open on the device, then run again.');
+      // uiautomator can exit successfully without writing a dump. Never reuse an old screen.
+      const remote = `/sdcard/ruvi-${randomUUID()}.xml`;
+      try {
+        const status = await this.runAdb('shell', 'uiautomator', 'dump', remote);
+        if (/^\s*error:/im.test(status)) throw new Error('Android uiautomator could not dump the current screen.');
+        const xml = await this.runAdb('exec-out', 'cat', remote);
+        if (!/<hierarchy\b/.test(xml) || !/<\/hierarchy>\s*$/.test(xml)) {
+          throw new Error('Android uiautomator did not return a complete screen tree.');
+        }
+        const nodes = parseAndroidUiXml(xml);
+        if (nodes.length === 0) {
+          throw new Error('The Android screen tree is empty. Make sure a screen is open on the device, then run again.');
+        }
+        return nodes;
+      } finally {
+        await this.runAdb('shell', 'rm', '-f', remote).catch(() => {});
       }
-      return filterNativeIssues(auditNativeTree('android', nodes), selectA11yRules(options));
     }
     if (this.platform === 'ios') {
       const host = this.wdaHost ?? '127.0.0.1';
@@ -223,16 +229,34 @@ export class DeviceDriver implements Driver {
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        throw new Error(`Cannot reach WebDriverAgent at ${host}:${port} for the iOS accessibility tree: ${reason}. Check that WDA runs on port 8100.`);
+        throw new Error(`Cannot reach WebDriverAgent at ${host}:${port} for the iOS screen tree: ${reason}. Check that WDA runs on port ${port}.`);
       }
       if (!res.ok) {
-        throw new Error(`WebDriverAgent /source returned HTTP ${res.status} for the iOS accessibility tree.`);
+        throw new Error(`WebDriverAgent /source returned HTTP ${res.status} for the iOS screen tree.`);
       }
       const nodes = parseIosSource(await res.json());
       if (nodes.length === 0) {
-        throw new Error('The iOS accessibility tree is empty. Make sure a screen is open in the simulator, then run again.');
+        throw new Error('The iOS screen tree is empty. Make sure a screen is open in the simulator, then run again.');
       }
-      return filterNativeIssues(auditNativeTree('ios', nodes), selectA11yRules(options));
+      return nodes;
+    }
+    throw new Error('The screen tree is not available on native desktop.');
+  }
+
+  async a11yAudit(options?: A11yOptions): Promise<A11yIssue[]> {
+    if (this.platform === 'android' || this.platform === 'ios') {
+      const rules = selectA11yRules(options, 'native');
+      if (rules?.length === 0) return [];
+      let densityDpi: number | undefined;
+      if (this.platform === 'android' && (!rules || rules.includes('touch-target'))) {
+        const output = await this.runAdb('shell', 'wm', 'density');
+        const density = output.match(/Override density:\s*(\d+)/i) ?? output.match(/Physical density:\s*(\d+)/i);
+        densityDpi = Number(density?.[1]);
+        if (!Number.isSafeInteger(densityDpi) || densityDpi <= 0) {
+          throw new Error('Cannot check Android touch targets without a valid display density from adb shell wm density.');
+        }
+      }
+      return auditNativeTree(this.platform, await this.readNativeTree(), rules, densityDpi);
     }
     throw new Error(
       'The "a11y" step is not supported on native desktop yet: the desktop driver only sees screenshots, not an accessibility tree. Use a11y on web, Electron, Android, or iOS. On desktop, use an AI assert step for specific checks.',

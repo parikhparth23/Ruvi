@@ -135,6 +135,92 @@ test('iOS source tree finds unlabeled buttons and images and small targets', () 
   assert.ok(!issues.some((i) => i.rule === 'touch-target' && /Pay now/.test(i.message)));
 });
 
+test('the native issue limit counts only selected rules', () => {
+  const nodes = Array.from({ length: 205 }, () => ({ role: 'Button' }));
+  nodes.push({ role: 'Button', label: 'Save' }, { role: 'Button', label: 'Save' });
+  assert.equal(auditNativeTree('ios', nodes).length, 200);
+  const issues = auditNativeTree('ios', nodes, ['duplicate-label']);
+  assert.deepEqual(issues.map(issue => issue.rule), ['duplicate-label']);
+  assert.deepEqual(auditNativeTree('ios', nodes, []), []);
+  assert.deepEqual(filterNativeIssues(issues, []), []);
+});
+
+test('iOS values and identifiers cannot supply missing labels, and hidden controls are skipped', async t => {
+  const source = { value: { type: 'Application', children: [
+    { type: 'Switch', isVisible: '1', label: '', name: 'pref_toggle', rawIdentifier: 'pref_toggle', value: '1' },
+    { type: 'TextField', label: null, value: 'typed value' },
+    { type: 'Button', isVisible: '0' },
+    { type: 'Image', isAccessible: true, isEnabled: '1' },
+    { type: 'StaticText', label: 'Title', enabled: true, hittable: false, rect: { x: 0, y: 0, width: 20, height: 10 } },
+  ] } };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(source));
+  const driver = new DeviceDriver('ios');
+  const issues = await driver.a11yAudit();
+  assert.deepEqual(issues.map(issue => issue.rule), ['control-label', 'control-label', 'image-alt']);
+  assert.match(issues[0].message, /pref_toggle/);
+  assert.deepEqual(await driver.a11yAudit({ rules: ['image-alt'], ignore: ['image-alt'] }), []);
+});
+
+test('Android ignores hidden descendants and decodes XML descriptions', () => {
+  const nodes = parseAndroidUiXml(`<hierarchy>
+    <node visible-to-user="false"><node class="android.widget.Button"/></node>
+    <node class="android.widget.Button" content-desc="Save &amp; close"/>
+  </hierarchy>`);
+  assert.deepEqual(nodes.map(node => node.label), ['Save & close']);
+});
+
+test('Android checks 48dp using display density and gives overrides priority', async () => {
+  const driver = new DeviceDriver('android');
+  let density = 'Physical density: 160';
+  driver.runAdb = async (...args) => {
+    if (args.join(' ') === 'shell wm density') return density;
+    if (args[0] === 'exec-out') return `<hierarchy>
+      <node class="android.widget.Button" text="Save" bounds="[0,0][80,80]"/>
+      <node class="android.widget.Button" text="Pay" bounds="[0,0][96,96]"/>
+    </hierarchy>`;
+    return '';
+  };
+  const audit = () => driver.a11yAudit({ rules: ['touch-target'] });
+  assert.deepEqual(await audit(), []);
+  density += '\nOverride density: 320';
+  const issues = await audit();
+  assert.equal(issues.length, 1);
+  assert.match(issues[0].message, /Save.*40x40 dp.*48x48 dp/);
+  density = 'Unknown density';
+  await assert.rejects(audit(), /display density/);
+});
+
+test('Android audits use fresh dumps and clean up after errors or truncated XML', async () => {
+  const driver = new DeviceDriver('android');
+  const dumps = [];
+  const reads = [];
+  const removed = [];
+  driver.runAdb = async (...args) => {
+    const file = args.at(-1);
+    if (args[1] === 'uiautomator') {
+      dumps.push(file);
+      if (dumps.length === 2) return 'ERROR: null root node';
+      return '';
+    }
+    if (args[1] === 'cat') {
+      reads.push(file);
+      return dumps.length === 1 ? ANDROID_XML : ANDROID_XML.split('</hierarchy>')[0];
+    }
+    if (args[1] === 'rm') {
+      removed.push(file);
+      return '';
+    }
+    throw new Error('unexpected adb command');
+  };
+  const audit = () => driver.a11yAudit({ rules: ['duplicate-id'] });
+  assert.equal((await audit()).length, 1);
+  await assert.rejects(audit(), /could not dump/);
+  await assert.rejects(audit(), /complete screen tree/);
+  assert.equal(new Set(dumps).size, 3);
+  assert.deepEqual(reads, [dumps[0], dumps[2]]);
+  assert.deepEqual(removed, dumps);
+});
+
 test('android and ios a11y steps call the driver and fail with a clear list', async () => {
   const driver = {
     platform: 'android',

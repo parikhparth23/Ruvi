@@ -36,7 +36,7 @@ const BAD2 = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <a href="/one" style="display:inline-block;min-height:30px">Open</a>
 <a href="/two" style="display:inline-block;min-height:30px">Open</a>
 <button style="min-height:32px">Pay</button>
-<button aria-label="Close" style="width:16px;height:16px;padding:0"></button>
+<button aria-label="Close" style="width:16px;height:16px;padding:0"></button><button aria-label="Next" style="width:16px;height:16px;padding:0"></button>
 <video></video>
 <div id="banner"><button></button></div>
 </main></body></html>`;
@@ -90,6 +90,7 @@ test('a11y options parse, filter by WCAG level, ignore and exclude', () => {
   const a = selectA11yRules({ wcag: 'a' });
   assert.ok(a.includes('image-alt'));
   assert.ok(!a.includes('target-size'));
+  assert.ok(!a.includes('color-contrast'));
   assert.ok(!a.includes('meta-viewport'));
 
   const ignored = selectA11yRules({ ignore: ['color-contrast', 'image-alt'] });
@@ -207,4 +208,37 @@ test('a11y step finds the original rules, new rules and options', async (t) => {
   const frame = await runCli(cwd, ['run', 'tests/frame.yaml', '--json']);
   assert.equal(frame.status, 1, frame.stdout + frame.stderr);
   assert.match(JSON.parse(frame.stdout).steps[0].error, /image-alt/);
+});
+
+test('rule selection is platform aware and happens before the issue limit', async t => {
+  const { chromium } = await import('playwright');
+  const { auditAccessibility } = await import('../dist/core/a11y.js');
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const button = '<button style="width:16px;height:16px;padding:0" aria-label="Next"></button>';
+  await page.setContent('<html lang="en-US-u-hc-h12"><body>' + button + '</body></html>');
+  assert.deepEqual(await auditAccessibility(page, ['target-size', 'html-lang']), []);
+  await page.setContent(button.repeat(2));
+  assert.equal((await auditAccessibility(page, ['target-size'])).length, 2);
+  await page.setContent('<img>'.repeat(1001) + '<button></button>');
+  assert.deepEqual((await auditAccessibility(page, ['button-name'])).map(i => i.rule), ['button-name']);
+  await assert.rejects(auditAccessibility(page, { exclude: ['['] }), /Invalid a11y.exclude/);
+  await assert.rejects(auditAccessibility(page, { rules: ['touch-target'] }), /unavailable/);
+  assert.throws(() => selectA11yRules({ rules: ['html-lang'] }, 'native'), /unavailable/);
+  assert.throws(() => selectA11yRules({ exclude: ['main'] }, 'native'), /exclude/);
+  assert.deepEqual(selectA11yRules({ rules: ['image-alt'], ignore: ['image-alt'] }, 'native'), []);
+  await page.setContent('<div id="name">Page label</div><div id="host"></div>');
+  await page.evaluate(() => {
+    document.querySelector('#host').attachShadow({ mode: 'open' }).innerHTML =
+      '<button aria-labelledby="name"></button><span style="color:#eee;background:white">Faint</span>';
+  });
+  const rules = ['aria-valid', 'button-name', 'color-contrast', 'duplicate-id'];
+  const issues = await auditAccessibility(page, { rules });
+  assert.deepEqual(issues.map(i => i.rule).sort(), ['aria-valid', 'button-name', 'color-contrast']);
+  assert.deepEqual(await auditAccessibility(page, { rules, exclude: ['#host'] }), []);
+  await page.evaluate(() => {
+    document.querySelector('#host').shadowRoot.innerHTML += '<div id="name">Local label</div>';
+  });
+  assert.deepEqual(await auditAccessibility(page, { rules: ['duplicate-id', 'aria-valid', 'button-name'] }), []);
 });

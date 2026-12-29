@@ -45,7 +45,7 @@ export const A11Y_RULE_TAGS: Record<string, string[]> = {
   'aria-structure': ['wcag2a'],
   'list-structure': ['wcag2a'],
   'video-captions': ['wcag2a'],
-  'color-contrast': ['wcag2a', 'wcag2aa'],
+  'color-contrast': ['wcag2aa'],
   'meta-viewport': ['wcag2aa'],
   'target-size': ['wcag2aa'],
   'duplicate-id': ['best-practice'],
@@ -162,14 +162,23 @@ function needText(value: unknown, where: string): string {
  * Rule names to keep after `rules`, `wcag` and `ignore` are applied.
  * Returns undefined when every rule should run.
  */
-export function selectA11yRules(options?: A11yOptions): string[] | undefined {
+export function selectA11yRules(options?: A11yOptions, platform?: 'web' | 'native'): string[] | undefined {
   if (!options) return undefined;
+  const supported: readonly string[] = platform === 'web' ? A11Y_RULES :
+    platform === 'native' ? NATIVE_A11Y_RULES : KNOWN_RULES;
+  if (platform === 'native' && options.exclude?.length) {
+    throw new Error('Accessibility "exclude" selectors are only supported on web and Electron.');
+  }
   const hasRules = !!options.rules && options.rules.length > 0;
   const hasWcag = options.wcag === 'a' || options.wcag === 'aa';
   const ignore = new Set((options.ignore ?? []).map((r) => r.toLowerCase()));
   if (!hasRules && !hasWcag && ignore.size === 0) return undefined;
 
-  let selected = new Set<string>(hasRules ? options.rules!.map((r) => r.toLowerCase()) : KNOWN_RULES);
+  const requested = hasRules ? checkRuleNames(options.rules!) : supported;
+  for (const rule of requested) {
+    if (!supported.includes(rule)) throw new Error('Accessibility rule "' + rule + '" is unavailable on ' + platform + '.');
+  }
+  let selected = new Set<string>(requested);
   if (hasWcag) {
     const wantedTags = options.wcag === 'aa' ? ['wcag2a', 'wcag2aa'] : ['wcag2a'];
     selected = new Set(
@@ -181,17 +190,25 @@ export function selectA11yRules(options?: A11yOptions): string[] | undefined {
 }
 
 /** Run accessibility checks in each frame of the page and return issues. */
-export async function auditAccessibility(page: Page, options?: A11yOptions): Promise<A11yIssue[]> {
-  const allowed = selectA11yRules(options);
+export async function auditAccessibility(page: Page, input?: A11yOptions | string[]): Promise<A11yIssue[]> {
+  const options = Array.isArray(input) ? { rules: input } : input;
+  const allowed = selectA11yRules(options, 'web');
   const exclude = options?.exclude ?? [];
   const issues: A11yIssue[] = [];
 
   for (const frame of page.frames()) {
     if (frame.isDetached()) continue;
     try {
-      const found = await frame.evaluate((excludeSelectors: string[]): A11yIssue[] => {
+      const found = await frame.evaluate(({ exclude: excluded, allowed }): A11yIssue[] => {
         const out: A11yIssue[] = [];
-        const excluded = excludeSelectors;
+        const selected = allowed ? new Set(allowed) : undefined;
+        for (const selector of excluded) {
+          try {
+            document.querySelector(selector);
+          } catch {
+            throw new Error('Invalid a11y.exclude CSS selector: ' + selector);
+          }
+        }
 
         // Include open shadow roots so components inside them are checked too.
         const roots: (Document | ShadowRoot)[] = [document];
@@ -201,31 +218,31 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
             if (sr && !roots.includes(sr)) roots.push(sr);
           }
         }
-        const queryAll = (selector: string): Element[] => {
-          const found: Element[] = [];
-          for (const root of roots) found.push(...Array.from(root.querySelectorAll(selector)));
-          return found;
-        };
-        const byId = (id: string): Element | null => {
-          for (const root of roots) {
-            const el = root.getElementById(id);
-            if (el) return el;
-          }
-          return null;
+        const parentOrHost = (el: Element): Element | null => {
+          const root = el.getRootNode();
+          return el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
         };
         const isExcluded = (el: Element | null): boolean => {
-          if (!el) return false;
-          for (const sel of excluded) {
-            try {
-              if (el.closest(sel)) return true;
-            } catch {
-              // An invalid selector was rejected when the test was parsed.
-            }
+          if (!excluded.length) return false;
+          for (let cur = el; cur; cur = parentOrHost(cur)) {
+            if (excluded.some(sel => cur!.matches(sel))) return true;
           }
           return false;
         };
+        const queryAll = (selector: string): Element[] => {
+          const found: Element[] = [];
+          for (const root of roots) {
+            for (const el of Array.from(root.querySelectorAll(selector))) {
+              if (!isExcluded(el)) found.push(el);
+            }
+          }
+          return found;
+        };
+        const byId = (el: Element, id: string): Element | null =>
+          (el.getRootNode() as Document | ShadowRoot).getElementById(id);
 
         const push = (rule: string, severity: 'high' | 'medium' | 'low', el: Element | null, message: string) => {
+          if (selected && !selected.has(rule)) return;
           if (el && isExcluded(el)) return;
           if (out.length >= 1000) return;
           let selector = '';
@@ -259,8 +276,12 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
         const lang = document.documentElement.getAttribute('lang');
         if (!lang || !lang.trim()) {
           push('html-lang', 'medium', document.documentElement, 'The <html> element has no lang attribute.');
-        } else if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lang.trim())) {
-          push('html-lang', 'medium', document.documentElement, `The <html> lang value "${lang}" is not a valid language tag.`);
+        } else {
+          try {
+            Intl.getCanonicalLocales(lang.trim());
+          } catch {
+            push('html-lang', 'medium', document.documentElement, `The <html> lang value "${lang}" is not a valid language tag.`);
+          }
         }
         if (!document.title || !document.title.trim()) {
           push('document-title', 'medium', null, 'The page has no title.');
@@ -300,7 +321,7 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           if (labelledBy) {
             const named = labelledBy
               .split(/\s+/)
-              .map((id) => byId(id))
+              .map((id) => byId(el, id))
               .filter((x): x is Element => !!x)
               .map((x) => refText(x));
             if (named.join(' ').trim()) return true;
@@ -347,7 +368,7 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           if (labelledBy) {
             const parts = labelledBy
               .split(/\s+/)
-              .map((id) => byId(id))
+              .map((id) => byId(el, id))
               .filter((x): x is Element => !!x)
               .map((x) => refText(x));
             if (parts.join(' ').trim()) return parts.join(' ').trim();
@@ -372,15 +393,17 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           }
         }
 
-        const ids = new Map<string, number>();
-        for (const el of queryAll('[id]')) {
-          const id = el.id;
-          if (!id) continue;
-          ids.set(id, (ids.get(id) ?? 0) + 1);
-        }
-        for (const [id, count] of ids) {
-          if (count > 1) {
-            push('duplicate-id', 'medium', byId(id), `The id "${id}" is used ${count} times.`);
+        // ID references and uniqueness are scoped to the document or shadow root.
+        for (const root of roots) {
+          const ids = new Map<string, { first: Element; count: number }>();
+          for (const el of Array.from(root.querySelectorAll('[id]'))) {
+            if (!el.id || isExcluded(el)) continue;
+            const entry = ids.get(el.id);
+            if (entry) entry.count++;
+            else ids.set(el.id, { first: el, count: 1 });
+          }
+          for (const [id, { first, count }] of ids) {
+            if (count > 1) push('duplicate-id', 'medium', first, 'The id "' + id + '" is used ' + count + ' times.');
           }
         }
         for (const el of queryAll('[tabindex]')) {
@@ -406,7 +429,7 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           for (const attr of idRefAttrs) {
             const val = el.getAttribute(attr);
             if (!val || !val.trim()) continue;
-            const missing = val.trim().split(/\s+/).filter((id) => !byId(id));
+            const missing = val.trim().split(/\s+/).filter((id) => !byId(el, id));
             if (missing.length > 0) {
               push('aria-valid', 'medium', el, `${attr} points to a missing id "${missing.join('", "')}".`);
             }
@@ -441,6 +464,9 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           const explicit = (el.getAttribute('role') || '').trim().toLowerCase().split(/\s+/)[0];
           if (explicit) return explicit;
           const tag = el.tagName.toLowerCase();
+          if (tag === 'ul' || tag === 'ol') return 'list';
+          if (tag === 'table') return 'table';
+          if (['thead', 'tbody', 'tfoot'].includes(tag)) return 'rowgroup';
           if (tag === 'li') return 'listitem';
           if (tag === 'option') return 'option';
           if (tag === 'tr') return 'row';
@@ -552,21 +578,29 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           if (!nameOf(el)) push('empty-heading', 'low', el, 'The heading is empty.');
         }
 
-        // WCAG 2.2 target size: click targets at least 24x24 CSS px.
-        const targets = queryAll(
-          'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"])',
-        );
-        for (const el of targets) {
-          if (el.tagName === 'A' && window.getComputedStyle(el).display === 'inline') continue;
-          if (!visibleBox(el)) continue;
-          const rect = (el as HTMLElement).getBoundingClientRect();
-          if (rect.width < 24 || rect.height < 24) {
-            push(
-              'target-size',
-              'low',
-              el,
-              `The target is ${Math.round(rect.width)}x${Math.round(rect.height)} px; aim for at least 24x24 px.`,
-            );
+        // WCAG 2.2 2.5.8 allows space around a smaller control. Compare the
+        // 12px radius circle to other targets and other undersized circles.
+        if (!selected || selected.has('target-size')) {
+          const targets = queryAll(
+            'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"])',
+          ).filter(el => visibleBox(el) && !el.matches(':disabled') && !el.closest('[inert]')).map(el => {
+            const rect = el.getBoundingClientRect();
+            return { el, rect, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+              small: rect.width < 24 || rect.height < 24 };
+          });
+          for (const target of targets) {
+            const { el, rect, x, y, small } = target;
+            if (!small || (el.tagName === 'A' && window.getComputedStyle(el).display === 'inline')) continue;
+            const crowded = targets.some(other => {
+              if (other === target) return false;
+              if (other.small && Math.hypot(x - other.x, y - other.y) < 24) return true;
+              const r = other.rect;
+              return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)) < 12;
+            });
+            if (crowded) {
+              push('target-size', 'low', el,
+                'The ' + Math.round(rect.width) + 'x' + Math.round(rect.height) + ' px target is too close to another control.');
+            }
           }
         }
 
@@ -639,12 +673,12 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           while (cur) {
             const c = parseColor(window.getComputedStyle(cur).backgroundColor);
             if (c && c[3] > 0.5) return [c[0], c[1], c[2]];
-            cur = cur.parentElement;
+            cur = parentOrHost(cur);
           }
           return [255, 255, 255];
         };
         let contrastChecked = 0;
-        for (const el of queryAll('body *')) {
+        for (const el of !selected || selected.has('color-contrast') ? queryAll('*') : []) {
           if (contrastChecked >= 400) break;
           if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'OPTION', 'HEAD'].includes(el.tagName)) continue;
           const style = window.getComputedStyle(el);
@@ -672,7 +706,7 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
           }
         }
         return out;
-      }, exclude);
+      }, { exclude, allowed });
       issues.push(...found);
     } catch (err) {
       // A child frame that cannot be read must not stop the page check.
@@ -680,9 +714,7 @@ export async function auditAccessibility(page: Page, options?: A11yOptions): Pro
     }
   }
 
-  const allowedSet = allowed ? new Set(allowed) : undefined;
-  const filtered = allowedSet ? issues.filter((issue) => allowedSet.has(issue.rule.toLowerCase())) : issues;
-  return filtered.slice(0, 1000);
+  return issues.slice(0, 1000);
 }
 
 export function formatA11yIssues(issues: A11yIssue[], max = 12): string {

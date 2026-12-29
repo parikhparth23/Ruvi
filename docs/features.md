@@ -348,7 +348,7 @@ Options:
 | `rules` | Run only these rules. |
 | `ignore` | Skip these rules. |
 | `wcag: A` or `wcag: AA` | Keep rules for WCAG level A, or levels A and AA (includes WCAG 2.2 rules such as `target-size`). Best-practice rules are dropped. |
-| `exclude` | CSS selectors of parts of the page to skip, for example a cookie banner. A selector must not be empty. |
+| `exclude` | CSS selectors of parts of the page to skip, for example a cookie banner. Invalid selectors fail the check. Excluding a host also skips its open shadow tree. |
 
 Deeper checks added in v0.8:
 
@@ -368,7 +368,7 @@ More checks in the next release:
 | `aria-structure` | An ARIA role with wrong or missing children or parents, for example a `tab` outside a `tablist`. |
 | `list-structure` | A `ul`/`ol` child that is not an `li`, or a `dl` child that is not a `dt`/`dd`. |
 | `meta-viewport` | A viewport that stops zoom (`user-scalable=no` or `maximum-scale` below 2). |
-| `target-size` | A click target below 24x24 CSS px (WCAG 2.2 AA). Inline links in text are skipped. |
+| `target-size` | Flags small controls without enough space under the [WCAG 2.2 spacing rule](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html). Skips inline links. Check equivalent controls and other exceptions manually. |
 | `video-captions` | An unmuted `<video>` with no `<track kind="captions">`. |
 | `same-link-text` | Two links with the same text that go to different pages. |
 
@@ -380,10 +380,10 @@ The `a11y` step also runs on Android and iOS tests. It reads the native screen
 tree, not pixels:
 
 - **Android**: `adb shell uiautomator dump` -> `control-label`, `image-alt`,
-  `touch-target` (48x48 px minimum), `duplicate-id`, `duplicate-label`,
+  `touch-target` (48x48 dp minimum), `duplicate-id`, `duplicate-label`,
   `duplicate-bounds`, `redundant-description`, `editable-content-desc`.
 - **iOS**: WebDriverAgent `/source?format=json` -> `control-label`, `image-alt`,
-  `touch-target` (44x44 px minimum), `duplicate-label`, `duplicate-bounds`,
+  `touch-target` (44x44 pt minimum), `duplicate-label`, `duplicate-bounds`,
   `redundant-description`.
 
 | Native rule | What it finds |
