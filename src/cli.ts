@@ -1188,6 +1188,10 @@ function dataCmd(args: string[]): void {
   }
   const rel = path.relative(cwd, out) || out;
   console.log(`Wrote fake data to ${rel}: ${data.users.length} user(s), ${data.products.length} product(s), ${data.orders.length} order(s) (seed ${data.seed}).`);
+  if (out !== dataFile(cwd)) {
+    console.log('Custom export only. Tests load variables from .ruvi/data.json. Copy this file there to use these values.');
+    return;
+  }
   if (data.users[0]) {
     const u = data.users[0];
     console.log(`  user1:    {{user1.name}} = ${u.name}, {{user1.email}} = ${u.email}, {{user1.password}} = ${u.password}`);
@@ -1198,7 +1202,7 @@ function dataCmd(args: string[]): void {
   if (data.orders[0]) {
     console.log(`  order1:   {{order1.id}} = ${data.orders[0].id}, {{order1.total}} = ${data.orders[0].total}, {{order1.status}} = ${data.orders[0].status}`);
   }
-  console.log('Use them in any test step as {{user1.email}}. Values in the test file itself win over these.');
+  console.log('Tests load these variables automatically. Values in the test file itself win over these.');
 }
 
 function memoryCmd(args: string[]): void {
@@ -1639,7 +1643,7 @@ Usage:
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
   ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
-  ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   Write fake test data (.ruvi/data.json)
+  ruvi data [--users N] [--products N] [--orders N] [--seed S] [--out file]   Only .ruvi/data.json loads automatically
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context
   ruvi quarantine [list | add <test> | remove <test> | scan]   Skip flaky tests without blocking CI

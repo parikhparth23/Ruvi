@@ -34,8 +34,19 @@ steps:
 - A seed reproduces all template values. Order dates use January 1, 2025 UTC
   as a fixed reference. The file's `generatedAt` records when it was written.
 - Test `vars` and `cases` win over data values.
-- `--currency` sets the currency code (default `USD`). `--out file` writes
-  elsewhere and `--json` prints the full data.
+- `--currency` sets the currency code (default `USD`). `--json` prints the full data.
+- `--out file` exports to the selected path. Tests load only `.ruvi/data.json`.
+  Copy the export there to use it in tests.
+- If you pass a generated value to a module, mark the argument as secret to
+  mask its resolved value in reports, including any case override.
+
+  ```yaml
+  - use:
+      module: login
+      vars:
+        password: { value: "{{user1.password}}", secret: true }
+  ```
+
 - The values are fake (`@example.test` email addresses). Do not load them into
   a live system.
 

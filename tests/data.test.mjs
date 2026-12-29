@@ -5,7 +5,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { dataFile, flattenData, generateFakeData, loadDataVars, writeData } from '../dist/core/data.js';
-import { loadSpec, parseSpec } from '../dist/core/spec.js';
+import { expandSpecCases, loadSpec, parseSpec } from '../dist/core/spec.js';
+import { runSpec } from '../dist/core/runner.js';
 
 const CLI = path.resolve('dist/cli.js');
 
@@ -108,8 +109,52 @@ test('ruvi data validates its options', () => {
   assert.equal(JSON.parse(json.stdout).users.length, 1);
 });
 
-test('project data respects case overrides, modules and the caller project root', async () => {
-  const { expandSpecCases } = await import('../dist/core/spec.js');
+test('custom data exports explain the load path and preserve the active defaults', () => {
+  const cwd = tmpDir();
+  const active = writeData(dataFile(cwd), generateFakeData({ seed: 4 }));
+  const run = (...args) => spawnSync(process.execPath, [CLI, 'data', '--seed', '7', ...args], { cwd, encoding: 'utf8' });
+  const exported = run('--out', 'fixtures/example.json');
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.match(exported.stdout, /Custom export only.*\.ruvi\/data\.json/);
+  assert.doesNotMatch(exported.stdout, /\{\{user1\.email\}\}/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cwd, 'fixtures/example.json'), 'utf8')).seed, 7);
+  assert.deepEqual(loadDataVars(cwd), active.vars);
+  assert.equal(JSON.parse(run('--out', 'other.json', '--json').stdout).seed, 7);
+  assert.match(run('--out', './.ruvi/data.json').stdout, /load these variables automatically/);
+  assert.equal(loadDataVars(cwd)['data.seed'], '7');
+});
+
+test('generated passwords passed as secret module arguments stay hidden in every case and report', async () => {
+  const cwd = tmpDir();
+  const saved = writeData(dataFile(cwd), generateFakeData({ seed: 4 }));
+  fs.mkdirSync(path.join(cwd, 'tests'));
+  fs.mkdirSync(path.join(cwd, 'modules'));
+  const file = path.join(cwd, 'tests', 'signup.yaml');
+  fs.writeFileSync(path.join(cwd, 'modules', 'login.yaml'), 'steps:\n  - use: credentials\n');
+  fs.writeFileSync(path.join(cwd, 'modules', 'credentials.yaml'),
+    'steps:\n  - fill: { selector: "#password", value: "{{password}}" }\n');
+  for (const cases of [[], ['cases:', '  - caseName: default', '  - caseName: custom', '    user1.password: fake-override']]) {
+    fs.writeFileSync(file, [
+      'platform: web', ...cases, 'steps:', '  - use:', '      module: login', '      vars:',
+      '        password: { value: "{{user1.password}}", secret: true }',
+    ].join('\n'));
+    const rows = expandSpecCases(loadSpec(file, undefined, cwd));
+    assert.equal(rows.length, cases.length ? 2 : 1);
+    for (const row of rows) {
+      const value = row.caseLabel === 'custom' ? 'fake-override' : saved.vars['user1.password'];
+      assert.equal(row.steps[0].value, value);
+      assert.ok(row.secrets.includes(value));
+      const result = await runSpec(row, { cwd, dryRun: true });
+      assert.equal(result.status, 'passed');
+      assert.equal(result.steps[0].step.value, '***');
+      for (const report of ['result.json', 'report.md', 'report.html']) {
+        assert.ok(!fs.readFileSync(path.join(cwd, 'runs', result.id, report), 'utf8').includes(value), report);
+      }
+    }
+  }
+});
+
+test('project data respects case overrides, modules and the caller project root', () => {
   const cwd = tmpDir();
   const saved = writeData(dataFile(cwd), generateFakeData({ seed: 4 }));
   const file = path.join(cwd, 'example.yaml');

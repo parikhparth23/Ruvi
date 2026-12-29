@@ -256,7 +256,8 @@ ruvi data --users 3 --products 5 --orders 2 --seed 7 --currency EUR
 - `ruvi data` needs no model and no internet. Values are deterministic for a
   seed, so a run is repeatable.
 - Values in the test file's own `vars` win over data values.
-- `--out file` writes to another folder. `--json` prints the full data.
+- Tests read only `.ruvi/data.json`. Use `--out file` to export a separate copy
+  or `--json` to print the full data.
 - The values are fake (`@example.test` emails). Do not use them on a live
   system.
 
