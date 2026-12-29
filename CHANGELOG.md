@@ -11,6 +11,13 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 - Playwright exports now preserve `network` steps. Offline mode and resets work across supported browsers and Electron. Throttling requires a Chromium web test.
 
 - New `network` step for web and Electron tests: `offline`, `reset`/`online`, and an object with `offline`, `latencyMs`, `downloadKbps`, and `uploadKbps`. Offline works in Chromium, Firefox, WebKit, and Electron. Latency and speed limits use Chromium CDP emulation on web tests and give a clear error on other browsers.
+## Unreleased — better run memory
+
+- Run memory now also records when a test passes after a saved failure (kind `fix`), and failure diagnosis sends recent memory to the AI model. `ruvi memory forget <id|text>` removes one entry, `ruvi memory list` shows short ids, and prompts receive up to 20 recent entries.
+
+## Unreleased — replay cache
+
+- `cache: true` or `ruvi run --cache` now replays AI queries from passing runs in `.ruvi/cache/` without a model call. Automatic retries refresh queries, and failed runs leave the cache unchanged. The cache key includes the test fingerprint (steps, target, vars, browser, viewport, profile) and the step, so a changed test or setting runs again. Actions, assertions and tests containing secrets always run live. Dry runs, `verify`, `reproduce`, and `regression create` never read or fill the cache. `--no-cache` turns replay off. Added `ruvi cache clear` and an MCP `cache` option for `ruvi_run_test`.
 
 ## Unreleased — release-review correctness fixes
 
