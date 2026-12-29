@@ -407,12 +407,11 @@ Native steps use the same `rules`, `ignore`, and `wcag` options as web.
 `exclude` is web only. `wcag` tags: `control-label` and `image-alt` are level A,
 `touch-target` is level AA, and the other native rules are best practice.
 
-Native checks need a running emulator or simulator (Android: adb and an open
-screen; iOS: WebDriverAgent on port 8100). They have no color-contrast check
-because the screen tree has no text or background colors. They also cannot
-check clipped text or Dynamic Type, because the tree has no font sizes. The
-Android and iOS checks were tested with recorded tree fixtures, not on a live
-emulator or simulator.
+Open the screen you want to check. Android uses adb and iOS uses
+WebDriverAgent (port 8100 by default). The screen tree lacks colors and font
+sizes, so these checks cannot assess contrast, clipped text, or Dynamic Type.
+Label and target size checks were tested on an Android API 37 emulator and
+an iOS 27.3 simulator with WebDriverAgent 17.6.0.
 
 **Native desktop**: not supported yet. The desktop driver only sees
 screenshots, so `a11y` returns a clear error there. Use an AI `assert` step for

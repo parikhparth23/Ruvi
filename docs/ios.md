@@ -41,10 +41,10 @@ steps:
   - a11y: { rules: [control-label, touch-target] }
 ```
 
-Rules: `control-label`, `image-alt`, `touch-target`. The check needs
-WebDriverAgent on port 8100 and an open screen. It does not check text
-contrast. It was tested with a recorded WDA tree, not on a live simulator in
-the project checks.
+The check needs an open screen and WebDriverAgent (port 8100 by default).
+It does not check text contrast. WebDriverAgent often returns the same
+label and value for static text. The `redundant-description` check ignores
+those text nodes.
 
 ## 1. Boot a simulator
 

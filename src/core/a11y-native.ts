@@ -194,7 +194,10 @@ export function auditNativeTree(platform: NativePlatform, nodes: NativeNode[], r
         `${node.role} uses a content description "${label.slice(0, 24)}" as its label. Give the field a separate text label instead.`,
       );
     }
-    if (label && text && label.toLowerCase() === text.toLowerCase()) {
+    // WebDriverAgent normally exposes a UILabel as StaticText with equal
+    // label and value, including the text node nested inside a UIButton.
+    const staticText = platform === 'ios' && node.role === 'StaticText';
+    if (!staticText && label && text && label.toLowerCase() === text.toLowerCase()) {
       push('redundant-description', 'medium', `${node.role} has the same text and label ("${text.slice(0, 24)}"). Set only one.`);
     }
     if ((isControl || node.clickable) && name) {

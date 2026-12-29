@@ -128,11 +128,24 @@ test('iOS source tree finds unlabeled buttons and images and small targets', () 
   assert.ok(rules.includes('touch-target'));
   assert.ok(rules.includes('duplicate-label'));
   assert.ok(rules.includes('duplicate-bounds'));
-  assert.ok(rules.includes('redundant-description'));
+  assert.ok(!rules.includes('redundant-description'));
   assert.ok(!rules.includes('editable-content-desc'));
   assert.ok(!rules.includes('duplicate-id'));
   // The labeled 350x50 button is fine.
   assert.ok(!issues.some((i) => i.rule === 'touch-target' && /Pay now/.test(i.message)));
+});
+
+test('WDA static text can repeat its value without hiding a redundant control label', () => {
+  const source = { value: { type: 'Application', children: [
+    { type: 'StaticText', label: 'Preis 1.234,50 €', value: 'Preis 1.234,50 €', isVisible: '1' },
+    { type: 'Button', label: 'Update order', isVisible: '1', children: [
+      { type: 'StaticText', label: 'Update order', value: 'Update order', isVisible: '1' },
+    ] },
+    { type: 'Button', label: 'Next', value: 'Next', isVisible: '1' },
+  ] } };
+  const issues = auditNativeTree('ios', parseIosSource(source));
+  assert.deepEqual(issues.map(issue => issue.rule), ['redundant-description']);
+  assert.match(issues[0].message, /Next/);
 });
 
 test('the native issue limit counts only selected rules', () => {

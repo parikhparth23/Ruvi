@@ -80,9 +80,11 @@ steps:
   - a11y: { rules: [control-label, touch-target] }
 ```
 
-Rules: `control-label`, `image-alt`, `touch-target`, `duplicate-id`. The check
-needs `adb` and an open screen. It does not check text contrast. It was tested
-with recorded `uiautomator` XML, not on a live emulator in the project checks.
+The check needs `adb` and an open screen. It does not check text contrast.
+Ruvi reads the effective density with `adb shell wm density`, including a
+display override. At 320 dpi, an 80 px button is 40 dp wide and fails
+`touch-target`. A 96 px square meets the 48 dp minimum. Each audit uses a
+new screen dump and reports an error if the dump fails.
 
 ## 3. Run the Android demo
 
