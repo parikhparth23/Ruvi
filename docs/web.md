@@ -162,13 +162,13 @@ do not want to write selectors.
 ### Replay cache (no model calls)
 
 Add `cache: true` to a test, or run `ruvi run --cache`, to save the result of
-each AI step (`act`, `tap`, `input`, `assert`, `query`). The next run with the
-same test and settings replays those steps without a model call. A replayed
+each AI `query`. Actions and assertions always run live. Tests with secrets
+skip the cache entirely. Matching queries replay without a model call. A replayed
 step shows a `cached` tag in the report.
 
 - The cache key is the test fingerprint (steps, target, vars, browser,
-  viewport, profile) plus the step. If you change the test or a setting, the
-  step runs again for real.
+  viewport, profile) plus the step. Each combination keeps its own answers.
+  A new combination runs the query live.
 - Deterministic steps (`click`, `fill`, `expectText`, ...) always run for real.
 - Dry runs, `ruvi verify`, `ruvi reproduce`, and `ruvi regression create`
   never read or fill the cache.

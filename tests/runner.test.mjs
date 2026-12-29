@@ -66,67 +66,42 @@ test('--heal still repairs click selectors', async () => {
   assert.equal(out.healed.to, '#new');
 });
 
-test('replay cache runs a matching saved AI step without the driver', async () => {
-  let acted = 0;
-  const driver = fakeDriver({
-    async aiAct() {
-      acted++;
-    },
-  });
+test('only non-secret queries replay at the same step, scope and prompt', async () => {
   const cache = { ...emptyCache(), scope: 'scope-a' };
-  const step = parseStep({ act: 'Add the cheapest headphones to the cart' }, 0);
-  const first = await executeStep(driver, step, cache, 'web');
-  assert.equal(acted, 1);
-  assert.equal(first.cached, undefined);
-  assert.equal(cache.dirty, true);
-  const second = await executeStep(driver, step, cache, 'web');
-  assert.equal(acted, 1);
-  assert.equal(second.cached, true);
+  let calls = 0;
+  const driver = fakeDriver({ async aiQuery() { return ++calls; } });
+  const query = { kind: 'query', prompt: 'Read quantity', name: 'qty' };
+  const read = (stepIndex, step = query, dryRun = false) =>
+    executeStep(driver, step, cache, 'web', { visual: { stepIndex }, dryRun });
+  assert.equal((await read(1)).value, 1);
+  assert.equal((await read(1)).cached, true);
+  assert.equal((await read(2)).value, 2);
+  assert.equal((await read(1, { ...query, prompt: 'Price' })).value, 3);
+  assert.equal((await read(1, query, true)).value, 4);
+  assert.equal((await read(1)).value, 1);
+  cache.scope = 'scope-b';
+  assert.equal((await read(1)).value, 5);
+  const before = JSON.stringify(cache);
+  assert.equal((await read(1, { ...query, secret: true })).value, 6);
+  assert.equal(JSON.stringify(cache), before);
 });
 
-test('replay cache ignores a changed scope, a changed step, and old-style entries', async () => {
-  let acted = 0;
-  let tapped = 0;
-  const driver = fakeDriver({
-    async aiAct() {
-      acted++;
-    },
-    async aiTap() {
-      tapped++;
-    },
-  });
+test('replay cannot bypass actions or turn a failing assertion into a pass', async () => {
   const cache = { ...emptyCache(), scope: 'scope-a' };
-  // Old-style entries without a scoped key are ignored.
-  cache.data['old-key'] = { value: undefined, savedAt: new Date().toISOString() };
-  await executeStep(driver, parseStep({ act: 'Add item' }, 0), cache, 'web');
-  assert.equal(acted, 1);
-  // A changed test fingerprint (scope) calls the driver again.
-  const changed = await executeStep(driver, parseStep({ act: 'Add item' }, 0), { ...cache, scope: 'scope-b' }, 'web');
-  assert.equal(acted, 2);
-  assert.equal(changed.cached, undefined);
-  // A different AI step kind with the same prompt does not hit the act entry.
-  await executeStep(driver, parseStep({ tap: 'Add item' }, 0), cache, 'web');
-  assert.equal(tapped, 1);
-  // Without a scope the cache never replays.
-  await executeStep(driver, parseStep({ act: 'Add item' }, 0), emptyCache(), 'web');
-  assert.equal(acted, 3);
-});
-
-test('a dry run neither reads nor fills the replay cache', async () => {
-  let acted = 0;
+  let count = 0;
   const driver = fakeDriver({
-    async aiAct() {
-      acted++;
-    },
+    async aiAct() { count++; },
+    async aiInput() { count++; },
+    async aiAssert() { if (count > 2) throw new Error('changed'); },
   });
-  const cache = { ...emptyCache(), scope: 'scope-dry' };
-  const step = parseStep({ act: 'Add item' }, 0);
-  await executeStep(driver, step, cache, 'web');
-  assert.equal(acted, 1);
-  const dry = await executeStep(driver, step, cache, 'web', { dryRun: true });
-  assert.equal(acted, 2);
-  assert.equal(dry.cached, undefined);
-  assert.equal(Object.keys(cache.data).length, 1);
+  const run = async () => {
+    await executeStep(driver, { kind: 'act', prompt: 'Add' }, cache, 'web');
+    await executeStep(driver, { kind: 'input', prompt: 'Qty', value: '1' }, cache, 'web');
+    await executeStep(driver, { kind: 'assert', prompt: 'Available' }, cache, 'web');
+  };
+  await run();
+  await assert.rejects(run(), /changed/);
+  assert.equal(cache.dirty, false);
 });
 
 test('visual step fails when the baseline is missing and requireBaselines is on', () => {

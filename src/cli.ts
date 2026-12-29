@@ -1604,7 +1604,7 @@ Usage:
   ruvi affected [--base ref] [--ai]   List affected tests, optionally adding AI suggestions
   ruvi export [explore-id | latest]   Export explore bugs as Markdown/JSON, or create GitHub/Linear issues
   ruvi memory [list | add "note" | clear]   What RUVI learned from past runs
-  ruvi cache [clear]                  Remove saved AI step replay entries (.ruvi/cache)
+  ruvi cache [clear]                  Remove saved query replay entries (.ruvi/cache)
   ruvi inbox [--smtp-port 1025] [--http-port 8025]   Local test inbox for email and SMS steps
   ruvi knowledge [add "note" | list | clear]         Notes the AI agents use as context
   ruvi quarantine [list | add <test> | remove <test> | scan]   Skip flaky tests without blocking CI
@@ -1628,8 +1628,8 @@ Run options:
   --profile name   Use an environment profile from .ruvi/config.yaml (or set RUVI_PROFILE)
   --update-baselines   Replace visual baselines with the current screenshots
   --require-baselines  Fail a visual step when no baseline exists (do not save a new one)
-  --cache          Replay saved AI steps when the test and settings match (no model call)
-  --no-cache       Never replay AI steps, even when the test sets cache: true
+  --cache          Replay saved queries when the test and settings match (no model call)
+  --no-cache       Never replay queries, even when the test sets cache: true
   --parallel N     Run up to N test files at the same time (default 1)
   --retries N      Retry a failed test up to N times
   --changed        Run only tests affected by the git diff (with --base ref)

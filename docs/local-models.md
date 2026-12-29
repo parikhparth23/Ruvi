@@ -104,8 +104,8 @@ Which one to pick:
 
 Deterministic steps (`click`, `fill`, `expectText`, ...) do not need a model.
 AI steps need the model on the first run. With `cache: true` or `--cache`,
-RUVI replays a saved AI step when the test and settings do not change, so
-repeat runs and CI jobs make zero model calls. Use `--no-cache` or
+RUVI can reuse answers to queries when the test and settings match.
+Actions, assertions and tests with secrets always run live. Use `--no-cache` or
 `ruvi cache clear` after an app change.
 
 ## Open-source projects for local vision and image processing

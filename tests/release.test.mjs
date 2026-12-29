@@ -45,6 +45,7 @@ globalThis.fetch = async () => { throw new Error('This test suite runs offline.'
 const load = file => import(pathToFileURL(path.join(dist, file)).href);
 const requireFromCheckout = createRequire(path.join(checkout, 'package.json'));
 const { runSpec, executeStep } = await load('core/runner.js');
+const { cacheDir, cacheFile, clearCache, saveCache } = await load('core/cache.js');
 const { parseSpec, parseStep, loadSpec } = await load('core/spec.js');
 const { PageDriver } = await load('drivers/page.js');
 const { compareVisual } = await load('core/visual.js');
@@ -86,16 +87,16 @@ function startFixtureRepo(cwd) {
     'commit', '-q', '--allow-empty', '-m', 'Empty baseline');
 }
 
-test('repeated cached taps run once, then replay from the cache', async () => {
+test('repeated cached taps still perform both actions', async () => {
   const cache = { data: {}, useCache: true, dirty: false, scope: 'tap-scope' };
   const calls = [];
   const driver = { aiTap: async prompt => { calls.push(prompt); } };
   const step = parseStep({ tap: 'plus' }, 0);
   const first = await executeStep(driver, step, cache, 'web');
   const second = await executeStep(driver, step, cache, 'web');
-  assert.deepEqual(calls, ['plus']);
+  assert.deepEqual(calls, ['plus', 'plus']);
   assert.equal(first.cached, undefined);
-  assert.equal(second.cached, true);
+  assert.equal(second.cached, undefined);
 });
 
 test('a cached dry run cannot satisfy the next non-dry run', async t => {
@@ -116,17 +117,67 @@ test('a cached dry run cannot satisfy the next non-dry run', async t => {
   assert.equal(result.status, 'passed');
   assert.deepEqual({ calls, quantity: result.queries?.quantity },
     { calls: ['act', 'tap', 'query'], quantity: 2 });
-  // The non-dry run filled the cache, so the next run replays with no driver call.
+  // The non-dry run filled the cache, so only the query replays.
   const replay = await runSpec(spec, { cwd });
   assert.equal(replay.status, 'passed');
-  assert.ok(replay.steps.every((s) => s.cached === true));
+  assert.deepEqual(replay.steps.map(s => !!s.cached), [false, false, true]);
   assert.deepEqual({ calls, quantity: replay.queries?.quantity },
-    { calls: ['act', 'tap', 'query'], quantity: 2 });
+    { calls: ['act', 'tap', 'query', 'act', 'tap'], quantity: 2 });
   // Verify and reproduce paths pass cache:false and must call the driver again.
   const noReplay = await runSpec(spec, { cwd, cache: false });
   assert.equal(noReplay.status, 'passed');
   assert.deepEqual({ calls, quantity: noReplay.queries?.quantity },
-    { calls: ['act', 'tap', 'query', 'act', 'tap', 'query'], quantity: 2 });
+    { calls: ['act', 'tap', 'query', 'act', 'tap', 'act', 'tap', 'query'], quantity: 2 });
+});
+
+test('query replay keeps separate answers when switching browsers and back', async t => {
+  const cwd = fixture();
+  const spec = parseSpec([
+    'platform: web', 'cache: true', 'steps:',
+    '  - query: { name: quantity, prompt: Read quantity }',
+  ].join('\n'), path.join(cwd, 'quantity.yaml'));
+  let calls = 0;
+  t.mock.method(PageDriver.prototype, 'init', async () => {});
+  t.mock.method(PageDriver.prototype, 'close', async () => {});
+  t.mock.method(PageDriver.prototype, 'aiQuery', async () => ++calls);
+  const read = browser => runSpec(spec, { cwd, browser });
+  assert.equal((await read('chromium')).queries?.quantity, 1);
+  assert.equal((await read('firefox')).queries?.quantity, 2);
+  assert.equal((await read('chromium')).queries?.quantity, 1);
+  assert.equal((await read('firefox')).queries?.quantity, 2);
+  assert.equal(calls, 2);
+  assert.equal(clearCache(cwd, spec.file), 2);
+  assert.equal((await read('chromium')).queries?.quantity, 3);
+});
+
+test('a secret query is never written to the replay cache', async t => {
+  const cwd = fixture();
+  const spec = parseSpec([
+    'platform: web', 'cache: true', 'steps:',
+    '  - query: { name: code, prompt: Read code, secret: true }',
+  ].join('\n'), path.join(cwd, 'private.yaml'));
+  t.mock.method(PageDriver.prototype, 'init', async () => {});
+  t.mock.method(PageDriver.prototype, 'close', async () => {});
+  t.mock.method(PageDriver.prototype, 'aiQuery', async () => 'synthetic-marker');
+  const result = await runSpec(spec, { cwd });
+  assert.equal(result.status, 'passed');
+  assert.equal(fs.existsSync(cacheDir(cwd)), false);
+});
+
+test('cache clear removes scoped and legacy files and preserves unrelated files', () => {
+  const cwd = fixture();
+  const dir = cacheDir(cwd);
+  assert.equal(clearCache(cwd), 0);
+  for (const file of ['a.yaml', 'b.yaml']) {
+    for (const scope of ['', 'first', 'second']) saveCache(cacheFile(file, cwd, scope), {});
+  }
+  fs.writeFileSync(path.join(dir, 'notes.json'), '{}');
+  fs.mkdirSync(path.join(dir, 'nested'));
+  assert.equal(clearCache(cwd, 'a.yaml'), 3);
+  assert.equal(clearCache(cwd, 'a.yaml'), 0);
+  assert.ok(fs.existsSync(cacheFile('b.yaml', cwd, 'first')));
+  assert.equal(clearCache(cwd), 3);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['nested', 'notes.json']);
 });
 
 test('a newly added invalid YAML test fails --changed', () => {

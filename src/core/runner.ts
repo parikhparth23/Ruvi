@@ -6,7 +6,7 @@ import type { Driver, DriverContext } from '../drivers/base.js';
 import { errorMessage, sleep } from '../drivers/util.js';
 import { createAiUsageSession, runWithAiUsage, summarizeAiUsage, type UsageCollector } from './ai.js';
 import { formatA11yIssues } from './a11y.js';
-import { cacheFile, isCacheable, loadCache, pruneCache, saveCache, stepCacheKey, type CacheData } from './cache.js';
+import { cacheFile, loadCache, pruneCache, saveCache, stepCacheKey, type CacheData } from './cache.js';
 import { diagnoseRun } from './diagnose.js';
 import { recordHistory } from './health.js';
 import { runMaestro } from './maestro.js';
@@ -166,18 +166,6 @@ export async function executeStep(
     opts.redactor.add(step.value);
   }
 
-  // Replay cache: only AI steps, only when the caller turns it on, and never in a dry run.
-  const cacheKey =
-    !opts.dryRun && cache.useCache && cache.scope
-      ? stepCacheKey(platform, step, cache.scope)
-      : undefined;
-  if (cacheKey) {
-    const hit = cache.data[cacheKey];
-    const saved = hit?.value as StepOutcome | undefined;
-    if (saved && typeof saved === 'object') return { ...saved, cached: true };
-  }
-
-  const outcome = await (async (): Promise<StepOutcome> => {
   switch (step.kind) {
     case 'wait':
       await sleep(step.ms);
@@ -271,7 +259,19 @@ export async function executeStep(
       await required(driver, 'aiAssert', 'assert', platform).call(driver, step.prompt);
       return {};
     case 'query': {
+      // Keep repeated prompts at different points in the flow independent.
+      const key = !opts.dryRun && !opts.redactor?.active && cache.useCache && cache.scope
+        ? stepCacheKey(platform, step, cache.scope, opts.visual?.stepIndex)
+        : undefined;
+      if (key && cache.data[key] && Object.hasOwn(cache.data[key], 'value')) {
+        const value = cache.data[key].value;
+        return { detail: preview(value), queryName: step.name, value, cached: true };
+      }
       const value = await required(driver, 'aiQuery', 'query', platform).call(driver, step.prompt);
+      if (key && value !== undefined) {
+        cache.data[key] = { value, savedAt: new Date().toISOString() };
+        cache.dirty = true;
+      }
       return { detail: preview(value), queryName: step.name, value };
     }
     case 'visual': {
@@ -433,13 +433,6 @@ export async function executeStep(
       return { detail };
     }
   }
-  })();
-
-  if (cacheKey && cache.useCache) {
-    cache.data[cacheKey] = { value: outcome, savedAt: new Date().toISOString() };
-    cache.dirty = true;
-  }
-  return outcome;
 }
 
 /** True when actual contains every expected field/value (recursive for objects and arrays). */
@@ -614,14 +607,17 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
   if (opts.profile) result.profile = opts.profile;
   result.specHash = specFingerprint(spec, browser, result.viewport, opts.profile);
 
-  // Replay cache: off by default. --cache or "cache: true" replays saved AI steps
+  // Replay cache: off by default. --cache or "cache: true" replays saved query results
   // when the test fingerprint and the step match. Dry runs never use or fill it.
   const cacheWanted = opts.cache === false ? false : opts.cache === true || spec.cache === true;
   const cache: CacheState = { data: {}, useCache: false, dirty: false, scope: result.specHash };
-  if (cacheWanted && !dryRun) {
-    cache.data = loadCache(cacheFile(spec.file, cwd));
+  const hasSecrets = !!spec.secrets?.length || planned.some(({ step }) => hasSecret(step));
+  if (cacheWanted && !dryRun && !hasSecrets) {
+    cache.data = loadCache(cacheFile(spec.file, cwd, cache.scope));
     cache.useCache = true;
-    emitLog('Replay cache is on: saved AI steps replay without a model call. A changed test or setting runs again.');
+    emitLog('Replay cache is on: saved queries replay without a model call. Actions and assertions still run.');
+  } else if (cacheWanted && !dryRun) {
+    emitLog('Replay disabled because this test uses secrets.');
   } else if (cacheWanted && dryRun) {
     emitLog('Note: a dry run never uses or fills the replay cache.');
   }
@@ -774,7 +770,7 @@ async function runSpecTracked(spec: TestSpec, opts: RunOptions, aiSession: Usage
 
   if (cache.dirty && cache.useCache) {
     try {
-      saveCache(cacheFile(spec.file, cwd), pruneCache(cache.data, result.specHash ?? ''));
+      saveCache(cacheFile(spec.file, cwd, cache.scope), pruneCache(cache.data, cache.scope ?? ''));
     } catch {
       // a cache write error must not fail a run
     }

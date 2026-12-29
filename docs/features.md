@@ -7,24 +7,25 @@ clustering, Playwright export, baseline approval, and the AI replay cache.
 
 ## Replay cache (no model calls)
 
-AI steps (`act`, `tap`, `input`, `assert`, `query`) call a model on every run.
+AI queries can reuse a previous answer when you expect the same app state.
 With `cache: true` in the test, or `--cache` on `ruvi run`, RUVI saves each
-successful AI step in `.ruvi/cache/` and replays it on the next run with the
+successful `query` in `.ruvi/cache/` and replays it on the next run with the
 same test and settings. Replayed steps show `cached` in the CLI and report.
 
 - **Safe by default:** off unless you ask for it.
 - **Invalidates on change:** the key includes the test fingerprint (steps,
-  target, vars, browser, viewport, profile) and the step. A changed test or
-  setting calls the model again.
-- **Only AI steps:** deterministic steps always run for real.
+  target, vars, browser, viewport, profile) and the step. Each data row
+  and browser keeps its own answers, even when you switch back and forth.
+- **Queries only:** actions and assertions always run live. Tests with secrets
+  skip replay and storage. A cached answer can become stale if the app changes.
 - **Never in checks:** dry runs, `ruvi verify`, `ruvi reproduce`, and
   `ruvi regression create` never read or fill the cache.
-- **Clear it:** run `ruvi cache clear` after an app change, or pass
-  `--no-cache` for one run.
+- Run `ruvi cache clear` after an app change, or `ruvi cache clear tests/checkout.yaml`
+  to clear all saved answers for just that file. Use `--no-cache` for one run.
 
 ```bash
 ruvi run tests/checkout.yaml --cache   # first run: model calls, cache filled
-ruvi run tests/checkout.yaml --cache   # same test: zero model calls
+ruvi run tests/checkout.yaml --cache   # same test: reuse query answers
 ruvi cache clear                       # after the app changes
 ```
 

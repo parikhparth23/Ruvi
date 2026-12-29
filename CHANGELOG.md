@@ -4,7 +4,7 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
 ## Unreleased — replay cache
 
-- `cache: true` or `ruvi run --cache` now replays successful AI steps (`act`, `tap`, `input`, `assert`, `query`) from `.ruvi/cache/` without a model call. The cache key includes the test fingerprint (steps, target, vars, browser, viewport, profile) and the step, so a changed test or setting runs again. Deterministic steps always run for real. Dry runs, `verify`, `reproduce`, and `regression create` never read or fill the cache. `--no-cache` turns replay off. Added `ruvi cache clear` and an MCP `cache` option for `ruvi_run_test`.
+- `cache: true` or `ruvi run --cache` now replays successful AI queries from `.ruvi/cache/` without a model call. The cache key includes the test fingerprint (steps, target, vars, browser, viewport, profile) and the step, so a changed test or setting runs again. Actions, assertions and tests containing secrets always run live. Dry runs, `verify`, `reproduce`, and `regression create` never read or fill the cache. `--no-cache` turns replay off. Added `ruvi cache clear` and an MCP `cache` option for `ruvi_run_test`.
 
 ## Unreleased — release-review correctness fixes
 
