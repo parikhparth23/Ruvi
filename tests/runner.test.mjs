@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { PageDriver } from '../dist/drivers/page.js';
 import { recordHistory, testStats } from '../dist/core/health.js';
-import { addMemory, clearMemory, forgetMemory, loadMemory } from '../dist/core/memory.js';
+import { addMemory, clearMemory, forgetMemory, loadMemory, memorySection } from '../dist/core/memory.js';
 import { executeStep, runSpec } from '../dist/core/runner.js';
 import { parseSpec, parseStep } from '../dist/core/spec.js';
 import { compareVisual, baselineFile } from '../dist/core/visual.js';
@@ -81,6 +81,17 @@ test('RUVI cache state never turns an AI step into a pass without the driver', a
   await executeStep(driver, parseStep({ act: 'Add the cheapest headphones to the cart' }, 0), cache, 'web', {});
   assert.equal(acted, 1);
   assert.equal(cache.dirty, false);
+});
+
+test('a long memory prompt keeps the newest complete notes with their labels', () => {
+  const cwd = tmpDir();
+  const notes = Array.from({ length: 20 }, (_, i) => ('note ' + i + ' ').padEnd(400, 'x'));
+  for (const note of notes) addMemory('note', note, cwd);
+  const section = memorySection(cwd);
+  assert.deepEqual(section.trim().split('\n').slice(1), notes.slice(-7).map(note => '- [note] ' + note));
+  assert.equal(memorySection(cwd, 0), '');
+  assert.throws(() => forgetMemory(cwd, 'n'), /multiple/i);
+  assert.deepEqual(loadMemory(cwd).map(entry => entry.text), notes);
 });
 
 test('memory forget removes one entry by id prefix or text', () => {
