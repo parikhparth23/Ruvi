@@ -90,7 +90,7 @@ export type Step =
       downloadKbps?: number;
       uploadKbps?: number;
     }
-  | { kind: 'a11y'; rules?: string[] }
+  | { kind: 'a11y'; rules?: string[]; ignore?: string[]; wcag?: 'a' | 'aa'; exclude?: string[] }
   | {
       kind: 'performance';
       maxLoadMs?: number;

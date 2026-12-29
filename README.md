@@ -218,7 +218,7 @@ steps:
   - network: { preset: 4g, latencyMs: 150 }   # preset with a change
   - network: { latencyMs: 400, downloadKbps: 500, uploadKbps: 250 }   # custom limits
   - network: reset                # back online with no limits
-  - a11y: {}
+  - a11y: {}                     # options: rules, ignore, wcag: A|AA, exclude
   - performance: { maxLoadMs: 2000, maxRequests: 40 }
   - use: sign-in
   - email: { name: otp, subject: "code", regex: "([0-9]{6})" }

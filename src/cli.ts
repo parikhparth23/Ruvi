@@ -374,6 +374,8 @@ async function run(args: string[]): Promise<void> {
 
   const cwd = process.cwd();
   const activeProfile = activateProfile(cwd, flags.profile);
+  // Midscene prints its report path to stdout unless silenced before it loads.
+  if (quiet) process.env.MIDSCENE_REPORT_QUIET = 'true';
   try {
   const inputs = args.length > 0 ? args : [defaultTestsDir(cwd)];
   let files: string[];
@@ -1734,7 +1736,7 @@ Test features:
   before: [...]; after: [...]        Setup and cleanup steps (aliases: setup, cleanup; after always runs)
   mock: { url: /api/pay, status: 500, json: {...}, delayMs: 500 }   Network mocks; unmock: all
   request: { method: POST, url: /api/cart, json: {...}, expectStatus: 200, expectJson: {...}, save: token }   API testing
-  a11y: {}                           Accessibility audit; a11y: { rules: [image-alt] } limits rules
+  a11y: {}                           Accessibility audit (web, Electron, Android, iOS); a11y: { rules: [image-alt] } limits rules
   performance: { maxLoadMs: 2000, maxRequests: 30 }   Navigation/resource timing checks
   Environment profiles (.ruvi/config.yaml):
     profiles:
