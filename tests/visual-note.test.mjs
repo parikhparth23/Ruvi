@@ -51,7 +51,7 @@ test('describeVisualChange sends both images and returns a short note', async ()
   }
 });
 
-test('a visual mismatch appends the AI note when the note hook is given', async () => {
+test('a visual mismatch keeps the note separate from its error', async () => {
   const cwd = tmpDir();
   const specFile = path.join(cwd, 'tests', 'v.yaml');
   const runDir = path.join(cwd, 'runs', 'r1');
@@ -70,12 +70,41 @@ test('a visual mismatch appends the AI note when the note hook is given', async 
       visual,
       visualNote: async () => 'The button moved down.',
     }),
-    (err) => /Visual mismatch/.test(err.message) && /What changed: The button moved down\./.test(err.message),
+    (err) => /Visual mismatch/.test(err.message) && err.visualNote === 'The button moved down.' && !err.message.includes('button'),
   );
 
   // Without the hook the step still fails, with no note.
   await assert.rejects(
     executeStep(driver, step, cache, 'web', { visual }),
-    (err) => /Visual mismatch/.test(err.message) && !/What changed:/.test(err.message),
+    (err) => /Visual mismatch/.test(err.message) && err.visualNote === undefined,
   );
+});
+
+test('runSpec sends images only when requested and keeps the mismatch on model errors', async t => {
+  const { runSpec } = await import('../dist/core/runner.js');
+  const { parseSpec } = await import('../dist/core/spec.js');
+  const { PageDriver } = await import('../dist/drivers/page.js');
+  const cwd = tmpDir();
+  const spec = parseSpec('platform: web\nsteps:\n  - visual: home\n', path.join(cwd, 'v.yaml'));
+  compareVisual({ spec, cwd, runDir: cwd, stepIndex: 1 }, 'home', 0, pngBuffer(255));
+  for (const key of ['init', 'close', 'pageState', 'screenshot']) t.mock.method(PageDriver.prototype, key, async () => {});
+  t.mock.method(PageDriver.prototype, 'visualScreenshot', async () => pngBuffer(0));
+  const env = { ...process.env };
+  t.after(() => { process.env = env; });
+  process.env = { ...env, MIDSCENE_MODEL_NAME: 'demo-vision', MIDSCENE_MODEL_BASE_URL: 'http://127.0.0.1:9/v1' };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('unavailable');
+  });
+  for (const options of [{}, { visualNote: false }, { visualNote: true }]) {
+    const result = await runSpec(spec, { cwd, ...options });
+    assert.equal(result.status, 'failed');
+    assert.match(result.steps[0].error, /Visual mismatch/);
+    assert.equal(fetch.mock.callCount(), options.visualNote ? 1 : 0);
+  }
+  fetch.mock.mockImplementation(async () => Response.json({
+    choices: [{ message: { content: 'The old message says ECONNREFUSED.' } }],
+  }));
+  const result = await runSpec(spec, { cwd, visualNote: true });
+  assert.match(result.steps[0].detail, /What changed: .*ECONNREFUSED/);
+  assert.doesNotMatch(result.steps[0].error, /ECONNREFUSED/);
 });

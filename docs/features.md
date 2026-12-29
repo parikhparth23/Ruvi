@@ -7,13 +7,11 @@ clustering, Playwright export, and baseline approval.
 
 ## Visual change notes
 
-When a `visual` step fails on a web or Electron test and an AI model is
-configured, RUVI sends the saved baseline and the current screenshot to the
-model. The failure message gets a short plain-English note that explains the
-mismatch, for example `What changed: The coupon field is now hidden behind the
-cart summary.` The note is best-effort: a model error never hides the visual
-failure, and a note never changes a fail into a pass. Disable it with
-`--no-visual-note`.
+Use `ruvi run --visual-note` to send the baseline and current screenshot
+to the configured AI model when a visual check fails. A remote model receives
+both images. Mask sensitive regions before creating the baseline and running
+the check. The report shows a short description of what changed. A model error
+leaves the mismatch in place. Visual notes are off by default.
 
 ## 1. Try the checkout demo
 

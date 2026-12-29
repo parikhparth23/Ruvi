@@ -4,7 +4,7 @@ All notable changes to RUVI. The project was called QAgent before v0.8.0.
 
 ## Unreleased — visual change notes
 
-- When a `visual` step mismatches and an AI model is configured, RUVI sends the baseline and current screenshots to the model and appends a short plain-English `What changed:` note to the failure. The note is best-effort and never changes the result. `--no-visual-note` turns it off.
+- With `--visual-note`, when a `visual` step mismatches and an AI model is configured, RUVI sends the baseline and current screenshots to the model and appends a short plain-English `What changed:` note to the failure. The note is best-effort and never changes the result. Visual notes are off by default.
 
 ## Unreleased — release-review correctness fixes
 
