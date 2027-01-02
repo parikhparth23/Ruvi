@@ -38,7 +38,7 @@ import { parseBrowserList, parseViewport, parseViewportList } from './core/viewp
 import { diffSnapshots, listWatchFiles } from './core/watch.js';
 import { startServer } from './server/server.js';
 
-const VERSION = '0.8.0';
+const VERSION: string = createRequire(import.meta.url)('../package.json').version;
 
 function takeFlag(args: string[], name: string): boolean {
   const i = args.indexOf(name);
