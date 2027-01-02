@@ -20,6 +20,16 @@ Each platform has extra needs:
 
 ## 1. Install
 
+Install RUVI from npm and run the bundled checkout:
+
+```bash
+npm install -g ruviqa
+npx playwright install chromium
+ruvi demo
+```
+
+### Run from a source checkout
+
 Clone the project and run the bundled checkout. The `prepare` script builds
 the CLI during `npm ci`.
 
@@ -31,9 +41,10 @@ npx playwright install chromium
 node dist/cli.js demo
 ```
 
-Use `node dist/cli.js` in place of `ruvi` in the examples. Run `npm run build`
-after editing the TypeScript source. The optional `node dist/cli.js doctor`
-command checks all platforms and may report missing mobile tools on a web-only setup.
+In a source checkout, use `node dist/cli.js` in place of `ruvi` in the examples.
+Run `npm run build` after editing the TypeScript source. The optional
+`node dist/cli.js doctor` command checks all platforms and may report missing
+mobile tools on a web-only setup.
 
 On Linux CI or in a container, Playwright needs system libraries and fonts:
 

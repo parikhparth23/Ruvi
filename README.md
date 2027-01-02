@@ -19,8 +19,18 @@ leave **$133.20** to pay. RUVI catches the incorrect total of **$118.40**.
 
 ## Try it locally
 
-You'll need Git, npm and Node.js `^20.19`, `^22.12` or `>=24`. The bundled shop
+You'll need npm and Node.js `^20.19`, `^22.12` or `>=24`. The bundled shop
 runs locally without an AI model or an API key.
+
+Install RUVI from npm:
+
+```bash
+npm install -g ruviqa
+npx playwright install chromium
+ruvi demo
+```
+
+Or run it from a source checkout (needs Git):
 
 ```bash
 git clone https://github.com/parikhparth23/Ruvi.git
@@ -35,7 +45,7 @@ it, open `.ruvi/demo/shop-demo.html`, change `var bugMode = true;` to
 `var bugMode = false;` and save the file. Then run this in the same folder.
 
 ```bash
-node dist/cli.js verify --last-failure
+ruvi verify --last-failure
 ```
 
 Look for **FIX VERIFIED**. The regression test is in
@@ -62,7 +72,7 @@ Look for **FIX VERIFIED**. The regression test is in
   affected by a Git diff and `--junit` to save results. You can also
   [export supported tests to Playwright](docs/features.md#playwright-export).
 
-Run `node dist/cli.js serve` to open the [dashboard](docs/dashboard.md).
+Run `ruvi serve` to open the [dashboard](docs/dashboard.md).
 Use the local URL printed in the terminal to inspect runs, edit tests and
 compare screenshots.
 
