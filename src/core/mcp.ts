@@ -1,4 +1,5 @@
 import readline from 'node:readline';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { aiStatus, errorText } from './ai.js';
 import { diagnoseSavedRun, formatDiagnosis } from './diagnose.js';
@@ -17,6 +18,8 @@ interface JsonRpcRequest {
   method?: string;
   params?: Record<string, any>;
 }
+
+const VERSION: string = createRequire(import.meta.url)('../../package.json').version;
 
 const TOOLS = [
   {
@@ -424,7 +427,7 @@ export async function startMcpServer(cwd = process.cwd()): Promise<void> {
             result: {
               protocolVersion: req.params?.protocolVersion ?? '2024-11-05',
               capabilities: { tools: {} },
-              serverInfo: { name: 'ruvi', version: '0.8.0' },
+              serverInfo: { name: 'ruvi', version: VERSION },
             },
           });
           return;
